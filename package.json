@@ -9,7 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "db:create": "node-pg-migrate create -j ts --migrations-dir migrations",
-    "db:up": "node-pg-migrate up -j ts --migrations-dir migrations",
+    "db:up": "node-pg-migrate up -j ts --migrations-dir migrations --no-lock",
     "db:down": "node-pg-migrate down -j ts --migrations-dir migrations",
     "db:down:to": "node-pg-migrate down -j ts --migrations-dir migrations --timestamp",
     "db:redo": "node-pg-migrate redo -j ts --migrations-dir migrations",
