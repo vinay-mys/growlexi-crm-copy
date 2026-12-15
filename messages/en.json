@@ -236,7 +236,7 @@
       "attention": {
         "title": "Needs attention",
         "help": "Open items in the Action Centre, found on every sync.",
-        "none": "Nothing open. These checks need individual replies, which the Meerkats sync doesn't provide yet (it brings totals only).",
+        "none": "Nothing open right now.",
         "open": "Open the Action Centre"
       },
       "top": {
@@ -768,12 +768,14 @@
     "kind": {
       "positive_reply_awaiting": "Positive reply awaiting response",
       "duplicate_outreach": "Potential duplicate outreach",
-      "performance_decline": "Campaign performance decline"
+      "performance_decline": "Campaign performance decline",
+      "inbox_label": "Master Inbox label needs a reply"
     },
     "kindShort": {
       "positive_reply_awaiting": "Awaiting reply",
       "duplicate_outreach": "Duplicate outreach",
-      "performance_decline": "Performance decline"
+      "performance_decline": "Performance decline",
+      "inbox_label": "Inbox labels"
     },
     "priority": {
       "high": "High",
@@ -802,7 +804,8 @@
       "prospect": "Prospect",
       "source": "Source",
       "detected": "Detected",
-      "waiting": "Waiting"
+      "waiting": "Waiting",
+      "label": "Label"
     },
     "evidence": "Evidence",
     "replySnippet": "Their reply",
@@ -833,7 +836,14 @@
       "ranBy": "{when}{by, select, none {} other { · {by}}}"
     },
     "recommended": "Recommended action",
-    "unassignedClient": "Unassigned"
+    "unassignedClient": "Unassigned",
+    "labelCounts": "Conversations labelled “{label}” · {inbox}",
+    "labelWindow": {
+      "last7": "Last 7 days",
+      "last30": "Last 30 days",
+      "total": "All time"
+    },
+    "labelNote": "Meerkats gives label counts only, not who carries the label, so open Master Inbox to see the conversations. This item updates on every sync and closes itself when the 7-day count reaches zero."
   },
   "graph": {
     "title": "Graph view",

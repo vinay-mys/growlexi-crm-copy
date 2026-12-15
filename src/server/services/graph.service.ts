@@ -54,7 +54,7 @@ const ENTITY: Record<GraphEntity, EntityDef> = {
   actions: {
     from: sql`action_items x left join outbound_campaigns c on c.id = x.campaign_id`,
     // Duplicate-outreach items name every platform involved ("instantly, smartlead").
-    source: sql`case when x.source like '%,%' then 'multiple' else coalesce(nullif(x.source, ''), c.platform, 'crm') end`,
+    source: sql`case when x.kind = 'inbox_label' then 'masterinbox' when x.source like '%,%' then 'multiple' else coalesce(nullif(x.source, ''), c.platform, 'crm') end`,
     group: sql`x.kind::text`,
     where: sql`x.status = 'open'`,
   },

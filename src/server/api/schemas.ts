@@ -333,7 +333,7 @@ export const CampaignClientUpdate = z.object({ clientId: z.uuid().nullable() });
 export const ActionListQuery = OutboundQuery.pick({ client: true, platform: true }).extend({
   status: z.enum(["open", "resolved", "dismissed"]).default("open"),
   campaign: z.uuid().optional().or(z.literal("").transform(() => undefined)),
-  kind: z.enum(["positive_reply_awaiting", "duplicate_outreach", "performance_decline"]).optional().or(z.literal("").transform(() => undefined)),
+  kind: z.enum(["positive_reply_awaiting", "duplicate_outreach", "performance_decline", "inbox_label"]).optional().or(z.literal("").transform(() => undefined)),
 });
 
 export const ActionUpdate = z.object({ status: z.enum(["open", "resolved", "dismissed"]) });

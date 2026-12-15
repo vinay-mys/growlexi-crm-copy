@@ -13,7 +13,7 @@ import { platformLabel } from "@/lib/platforms";
 
 export const dynamic = "force-dynamic";
 
-const KINDS = ["positive_reply_awaiting", "duplicate_outreach", "performance_decline"] as const;
+const KINDS = ["positive_reply_awaiting", "duplicate_outreach", "performance_decline", "inbox_label"] as const;
 
 /** B. Action Centre — exceptions that need an agency team member's attention. */
 export default async function ActionCentrePage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {

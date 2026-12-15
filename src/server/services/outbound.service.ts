@@ -32,6 +32,25 @@ const AWAITING_LOOKBACK_DAYS = 30; // older unanswered positives are stale, not 
 const DUPLICATE_WINDOW_DAYS = 30; // same prospect in 2+ campaigns within this window
 const DECLINE_MIN_DELIVERED = 100; // per 7-day window, both windows
 const DECLINE_RATIO = 0.6; // flag when this week's reply rate ≤ 60% of last week's
+/**
+ * Master Inbox reply labels that mean "a person needs to reply". Meerkats gives
+ * label counts per inbox (no names or emails), so each becomes one Action
+ * Centre item per label and inbox per ISO week, counting the last 7 days.
+ */
+export const INBOX_LABELS: Array<{ label: string; priority: "high" | "medium"; action: string }> = [
+  {
+    label: "Human in the loop",
+    priority: "high",
+    action: "Open Master Inbox, filter by the “Human in the loop” label and reply to each conversation: these need a person, not automation. Relabel each once answered.",
+  },
+  {
+    label: "Activated",
+    priority: "high",
+    action: "Open Master Inbox, filter by the “Activated” label and check every interested prospect has a reply with two meeting slots and the booking link.",
+  },
+];
+export type InboxLabelCount = { label: string; inbox: string; last7: number; last30: number; total: number };
+
 const POSITIVE_SENTIMENTS = new Set(["positive", "interested", "meeting_request", "meeting_booked", "referral"]);
 
 /** Reply rate is only ranked for campaigns with at least this many delivered. */
@@ -84,7 +103,7 @@ export type CampaignRow = {
 
 export type ActionRow = {
   id: string;
-  kind: "positive_reply_awaiting" | "duplicate_outreach" | "performance_decline";
+  kind: "positive_reply_awaiting" | "duplicate_outreach" | "performance_decline" | "inbox_label";
   priority: "high" | "medium" | "low";
   status: "open" | "resolved" | "dismissed";
   client_id: string | null;
@@ -428,6 +447,53 @@ export const outboundService = {
       });
     const detected = await this.detect();
     return { leads: input.leads.length, detected };
+  },
+
+  /**
+   * Action Centre items from Master Inbox label counts (Meerkats pull): one per
+   * label and inbox with conversations labelled in the last 7 days, keyed by
+   * ISO week. Open items from earlier weeks, or whose count fell to zero, are
+   * auto-resolved. A person's resolve or dismiss holds for that week.
+   */
+  async syncInboxLabels(counts: InboxLabelCount[]) {
+    const cfg = new Map(INBOX_LABELS.map((l) => [l.label.toLowerCase(), l]));
+    const week = sql`to_char(current_date, 'IYYY-IW')`;
+    const wanted = counts
+      .filter((c) => c.last7 > 0 && cfg.has(c.label.toLowerCase()))
+      .map((c) => ({ ...c, cfg: cfg.get(c.label.toLowerCase())!, slug: c.label.toLowerCase().replace(/[^a-z0-9]+/g, "-") }));
+    return db.transaction(async (tx) => {
+      const created: DetectedRow[] = [];
+      for (const w of wanted) {
+        const res = await tx.execute(sql`
+          insert into action_items (kind, priority, dedupe_key, source, issue, recommended_action, details)
+          values ('inbox_label', ${w.cfg.priority}::action_priority, 'inbox:' || ${w.slug} || ':' || ${w.inbox} || ':' || ${week},
+            ${"masterinbox, " + w.inbox},
+            ${`${w.last7} ${w.last7 === 1 ? "conversation" : "conversations"} labelled “${w.cfg.label}” in the last 7 days`},
+            ${w.cfg.action},
+            ${JSON.stringify({ label: w.cfg.label, inbox: w.inbox, last7: w.last7, last30: w.last30, total: w.total })}::jsonb)
+          ${UPSERT_TAIL}`);
+        created.push(...((res.rows ?? []) as DetectedRow[]).filter((r) => r.inserted));
+      }
+      const keep = wanted.map((w) => sql`${"inbox:" + w.slug + ":" + w.inbox + ":"} || ${week}`);
+      const resolved = await tx.execute(sql`
+        update action_items set status = 'resolved', resolved_at = now(), details = details || '{"autoResolved": true}'::jsonb
+        where kind = 'inbox_label' and status = 'open'
+          ${keep.length ? sql`and dedupe_key not in (${sql.join(keep, sql`, `)})` : sql``}`);
+      for (const r of created) {
+        await emitEvent(tx, "crm.action_item.created", {
+          actionId: r.id,
+          kind: r.kind,
+          priority: r.priority,
+          clientId: r.client_id,
+          campaignId: r.campaign_id,
+          prospectEmail: r.prospect_email,
+          source: r.source,
+          issue: r.issue,
+          recommendedAction: r.recommended_action,
+        });
+      }
+      return { open: wanted.length, created: created.length, autoResolved: (resolved as { rowCount?: number }).rowCount ?? 0 };
+    });
   },
 
   // ── detection ──────────────────────────────────────────────────────────────

@@ -6,6 +6,8 @@ const PLATFORM_LABELS: Record<string, string> = {
   heyreach: "HeyReach",
   masterinbox: "Master Inbox",
   apollo: "Apollo",
+  google: "Google inboxes",
+  outlook: "Outlook inboxes",
 };
 
 export function platformLabel(p: string) {

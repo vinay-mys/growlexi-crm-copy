@@ -18,7 +18,7 @@ export type DealStage = (typeof DEAL_STAGES)[number];
 export type OrgStage = (typeof ORG_STAGES)[number];
 export type ContactStatus = (typeof CONTACT_STATUSES)[number];
 
-export const actionKind = pgEnum("action_kind", ["positive_reply_awaiting", "duplicate_outreach", "performance_decline"]);
+export const actionKind = pgEnum("action_kind", ["positive_reply_awaiting", "duplicate_outreach", "performance_decline", "inbox_label"]);
 export const actionPriority = pgEnum("action_priority", ["high", "medium", "low"]);
 export const actionStatus = pgEnum("action_status", ["open", "resolved", "dismissed"]);
 export const ACTION_KINDS = actionKind.enumValues;

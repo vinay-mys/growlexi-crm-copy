@@ -86,7 +86,7 @@ export const EVENT_CATALOG = {
     description: "The Action Centre flagged an outbound exception — a positive reply awaiting response, duplicate outreach, or a campaign performance decline",
     schema: z.object({
       actionId: uuid,
-      kind: z.enum(["positive_reply_awaiting", "duplicate_outreach", "performance_decline"]),
+      kind: z.enum(["positive_reply_awaiting", "duplicate_outreach", "performance_decline", "inbox_label"]),
       priority: z.enum(["high", "medium", "low"]),
       clientId: uuid.nullable().optional(),
       campaignId: uuid.nullable().optional(),

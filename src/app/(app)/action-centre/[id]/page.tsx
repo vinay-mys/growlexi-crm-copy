@@ -59,8 +59,10 @@ export default async function ActionInvestigationPage({ params }: { params: Prom
             <span className="text-ink-muted">{t("unassignedClient")}</span>
           )}
         </FieldCard>
-        <FieldCard label={item.prospect_email ? t("meta.prospect") : t("meta.campaign")}>
-          {item.prospect_email ? (
+        <FieldCard label={item.prospect_email ? t("meta.prospect") : item.kind === "inbox_label" ? t("meta.label") : t("meta.campaign")}>
+          {item.kind === "inbox_label" && typeof details.label === "string" ? (
+            details.label
+          ) : item.prospect_email ? (
             <span className="block truncate" title={item.prospect_email}>
               {item.prospect_name ? `${item.prospect_name} · ` : ""}
               {item.prospect_email}
@@ -159,6 +161,23 @@ export default async function ActionInvestigationPage({ params }: { params: Prom
                       ))}
                     </TableBody>
                   </Table>
+                </div>
+              )}
+
+              {item.kind === "inbox_label" && (
+                <div>
+                  <p className="mb-1 text-caption text-ink-muted">{t("labelCounts", { label: String(details.label ?? ""), inbox: platformLabel(String(details.inbox ?? "")) })}</p>
+                  <Table>
+                    <TableBody>
+                      {(["last7", "last30", "total"] as const).map((k) => (
+                        <TableRow key={k}>
+                          <TableCell>{t(`labelWindow.${k}`)}</TableCell>
+                          <TableCell className="text-right tabular-nums">{format.number(Number(details[k] ?? 0))}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <p className="mt-2 text-caption text-ink-muted">{t("labelNote")}</p>
                 </div>
               )}
 

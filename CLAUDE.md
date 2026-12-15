@@ -178,6 +178,8 @@ Re-scan button). Detectors, thresholds at the top of the service:
 - **Potential duplicate outreach** (medium): same email in 2+ campaigns within 30 days. Auto-resolves when it no longer is.
 - **Campaign performance decline** (medium ≥60% drop, else low): reply rate this 7 days ≤ 60% of the previous 7, both ≥100 delivered.
 
+- **Master Inbox label needs a reply** (high): from the Meerkats pull, `masterinbox_labelled_prospects` by label and inbox (`INBOX_LABELS`: "Human in the loop", "Activated"). Counts only (no emails), so one item per label and inbox per ISO week, counting the last 7 days; auto-resolves when that count is zero or the week ends.
+
 Items are idempotent per `dedupe_key`; re-detection never reopens one a person
 resolved or dismissed. Each new item emits `crm.action_item.created`.
 "Investigate" opens `/action-centre/[id]`, which sends the item's context to

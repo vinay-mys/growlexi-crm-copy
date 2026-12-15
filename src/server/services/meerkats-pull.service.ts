@@ -10,7 +10,7 @@ import {
   outboundCampaignTotals,
 } from "@/server/db/schema";
 import { otterMetrics } from "@/server/otter/metrics";
-import { outboundService } from "./outbound.service";
+import { type InboxLabelCount, outboundService } from "./outbound.service";
 
 /**
  * Meerkats → CRM pull, using only the project API key.
@@ -385,6 +385,25 @@ async function pullCampaigns(): Promise<Part> {
   };
 }
 
+// ── Master Inbox reply labels → Action Centre ───────────────────────────────
+async function pullInboxLabels(): Promise<Part> {
+  const metric = "masterinbox_labelled_prospects";
+  const dims = ["label_name", "campaign_source"];
+  const [last7, last30, all] = await Promise.all([query([metric], dims, undefined, "last_7_days"), query([metric], dims, undefined, "last_30_days"), query([metric], dims)]);
+  const key = (r: Row) => `${text(r.label_name)}|${text(r.campaign_source) || "unknown"}`;
+  const counts = new Map<string, InboxLabelCount>();
+  const at = (r: Row) => {
+    const k = key(r);
+    if (!counts.has(k)) counts.set(k, { label: text(r.label_name), inbox: text(r.campaign_source) || "unknown", last7: 0, last30: 0, total: 0 });
+    return counts.get(k)!;
+  };
+  last7.forEach((r) => (at(r).last7 = num(r[metric])));
+  last30.forEach((r) => (at(r).last30 = num(r[metric])));
+  all.forEach((r) => (at(r).total = num(r[metric])));
+  const res = await outboundService.syncInboxLabels([...counts.values()]);
+  return { labelRows: all.length, openItems: res.open, newItems: res.created, autoResolved: res.autoResolved };
+}
+
 // ── date ranges (7d · 30d · 90d) ────────────────────────────────────────────
 // Meerkats filters by its preset ranges only. Master Inbox's reply log carries
 // dates per campaign; for sending, only Instantly reports by date.
@@ -477,6 +496,7 @@ export const meerkatsPullService = {
       ["organizations", pullOrganizations],
       ["campaigns", pullCampaigns],
       ["windows", pullWindows],
+      ["inboxLabels", pullInboxLabels],
     ] as const) {
       try {
         stats[part] = await fn();
