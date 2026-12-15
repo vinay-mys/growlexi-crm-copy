@@ -145,19 +145,56 @@ export const outboundService = {
       select count(*)::int as n from action_items a
       left join outbound_campaigns c on c.id = a.campaign_id
       where a.status = 'open' and ${where}`);
-    // Sending by date exists only for Instantly, account-wide: offer it when no
-    // client filter narrows the view and the daily changes have nothing yet.
-    let instantlySent: { sent: number; replies: number } | null = null;
-    if (win && !q.client && (!q.platform || q.platform === "instantly") && totals.delivered === 0) {
-      const [pw] = await rows<{ sent: number }>(
-        sql`select sent from outbound_platform_windows where platform = 'instantly' and "window" = ${win}`,
-      );
-      if (pw?.sent) {
-        const replies = campaigns.filter((c) => c.platform === "instantly").reduce((a, c) => a + c.replies, 0);
-        instantlySent = { sent: pw.sent, replies };
+    // Sending by date for 7d/30d/90d: Instantly from Meerkats' range (account-wide,
+    // so only without a client filter); EmailBison from the daily changes the
+    // Meerkats pull records, which only exist since syncing started.
+    let datedSent: {
+      sent: number;
+      instantly: number | null;
+      emailbison: number | null;
+      emailbisonSince: string | null;
+      /** Reply rate inputs; Instantly only while EmailBison's history is shorter than the range. */
+      rate: { replies: number; sent: number; instantlyOnly: boolean } | null;
+    } | null = null;
+    if (win && !q.client) {
+      const wantInstantly = !q.platform || q.platform === "instantly";
+      const wantEmailbison = !q.platform || q.platform === "emailbison";
+      const [[pw], [eb], [first]] = await Promise.all([
+        wantInstantly
+          ? rows<{ sent: number }>(sql`select sent from outbound_platform_windows where platform = 'instantly' and "window" = ${win}`)
+          : Promise.resolve([]),
+        wantEmailbison
+          ? rows<{ sent: number }>(sql`
+              select coalesce(sum(d.sent), 0)::int as sent
+              from outbound_campaign_daily d join outbound_campaigns c on c.id = d.campaign_id
+              where c.platform = 'emailbison' and d.day between ${range.from}::date and ${range.to}::date`)
+          : Promise.resolve([]),
+        wantEmailbison
+          ? rows<{ day: string | null }>(sql`select min(started_at)::date::text as day from meerkats_pull_runs where status = 'ok'`)
+          : Promise.resolve([]),
+      ]);
+      const instantly = wantInstantly ? (pw?.sent ?? 0) : null;
+      const emailbison = wantEmailbison ? (eb?.sent ?? 0) : null;
+      if (instantly || emailbison || first?.day) {
+        const emailbisonSince = wantEmailbison && first?.day && first.day > range.from ? first.day : null;
+        const instantlyOnly = !!emailbisonSince && wantInstantly;
+        const platforms = instantlyOnly ? ["instantly"] : [wantInstantly && "instantly", wantEmailbison && "emailbison"].filter(Boolean);
+        datedSent = {
+          sent: (instantly ?? 0) + (emailbison ?? 0),
+          instantly,
+          emailbison,
+          // Only worth saying when tracking began inside the window.
+          emailbisonSince,
+          // EmailBison alone with partial history: no honest rate yet.
+          rate: emailbisonSince && !wantInstantly ? null : {
+            replies: campaigns.filter((c) => platforms.includes(c.platform)).reduce((a, c) => a + c.replies, 0),
+            sent: instantlyOnly ? (instantly ?? 0) : (instantly ?? 0) + (emailbison ?? 0),
+            instantlyOnly,
+          },
+        };
       }
     }
-    return { range, totals: { ...totals, awaiting: awaiting?.n ?? 0 }, instantlySent, campaigns, openActions: openActions?.n ?? 0 };
+    return { range, totals: { ...totals, awaiting: awaiting?.n ?? 0 }, datedSent, campaigns, openActions: openActions?.n ?? 0 };
   },
 
   /** Filter options: clients that own campaigns, and platforms seen. */

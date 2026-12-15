@@ -60,9 +60,23 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
       <OutboundFilters clients={filters.clients} platforms={filters.platforms} withRange />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {data.instantlySent ? (
-          <FieldCard label={t("kpi.sentInstantly")} caption={t("kpi.sentInstantlyHelp")}>
-            <span className="font-serif text-h4">{n(data.instantlySent.sent)}</span>
+        {data.datedSent ? (
+          <FieldCard
+            label={t("kpi.sent")}
+            caption={[
+              data.datedSent.instantly !== null && t("kpi.sentInstantlyPart", { n: n(data.datedSent.instantly) }),
+              data.datedSent.emailbison !== null &&
+                (data.datedSent.emailbisonSince
+                  ? t("kpi.sentEmailbisonSince", {
+                      n: n(data.datedSent.emailbison),
+                      since: format.dateTime(new Date(`${data.datedSent.emailbisonSince}T00:00:00Z`), { day: "numeric", month: "short" }),
+                    })
+                  : t("kpi.sentEmailbisonPart", { n: n(data.datedSent.emailbison) })),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          >
+            <span className="font-serif text-h4">{n(data.datedSent.sent)}</span>
           </FieldCard>
         ) : (
           <FieldCard label={t("kpi.delivered")}>
@@ -72,8 +86,12 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
         <FieldCard
           label={t("kpi.replies")}
           caption={
-            data.instantlySent
-              ? t("kpi.replyRateInstantly", { rate: pct(data.instantlySent.replies, data.instantlySent.sent) })
+            data.datedSent
+              ? data.datedSent.rate
+                ? t(data.datedSent.rate.instantlyOnly ? "kpi.replyRateInstantly" : "kpi.replyRateSent", {
+                    rate: pct(data.datedSent.rate.replies, data.datedSent.rate.sent),
+                  })
+                : t("kpi.replyRatePending")
               : t("kpi.replyRate", { rate: pct(data.totals.replies, data.totals.delivered) })
           }
         >
@@ -132,7 +150,7 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
                     {c.name}
                   </TableCell>
                   <TableCell className="text-ink-muted">{platformLabel(c.platform)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{data.instantlySent && !c.delivered ? "—" : n(c.delivered)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{data.datedSent && !c.delivered ? "—" : n(c.delivered)}</TableCell>
                   <TableCell className="text-right tabular-nums">{n(c.replies)}</TableCell>
                   <TableCell className="text-right tabular-nums">{n(c.positive)}</TableCell>
                   <TableCell className="text-right tabular-nums text-ink-muted">{pct(c.replies, c.delivered)}</TableCell>

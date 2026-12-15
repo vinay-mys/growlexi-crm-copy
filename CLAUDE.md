@@ -204,8 +204,10 @@ so the pull uses `POST /metrics/query` with the project key and takes what total
 - **Date ranges**: each pull also stores Meerkats' preset ranges (last 7/30/90 days) in
   `outbound_campaign_windows` (replies and positives per campaign, from Master Inbox's dated
   reply log) and `outbound_platform_windows` (emails sent; only Instantly reports sending by
-  date). The 7d/30d/90d views read these; per-campaign delivered shows "—" there. Custom
-  ranges still use the daily changes.
+  date). The 7d/30d/90d views read these. EmailBison sending has no dates in Meerkats, so its
+  sends in those views come from the pull's own daily changes (`outbound_campaign_daily`),
+  labelled "tracked since <first pull>" until that history covers the range; meanwhile the
+  reply rate uses Instantly only. Custom ranges use the daily changes.
 - Runs: one minute after start, then every 6h (skips if one ran in the last hour), and
   **Sync from Meerkats** on `/outbound` (`POST /api/v1/admin/meerkats-pull`, manager/admin).
   Each run is logged in `meerkats_pull_runs`. Pulled records emit no `crm.*` events.
