@@ -71,16 +71,14 @@ export default async function ActionCentrePage({ searchParams }: { searchParams:
               <TableHead>{t("col.issue")}</TableHead>
               <TableHead>{t("col.client")}</TableHead>
               <TableHead>{t("col.subject")}</TableHead>
-              <TableHead>{t("col.source")}</TableHead>
-              <TableHead>{t("col.detected")}</TableHead>
-              <TableHead>{t("col.recommended")}</TableHead>
+              <TableHead>{t("col.sourceDetected")}</TableHead>
               <TableHead />
             </TableRow>
           </TableHeader>
           <TableBody>
             {items.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="py-10 text-center text-ink-muted">
+                <TableCell colSpan={6} className="py-10 text-center text-ink-muted">
                   {t("empty")}
                 </TableCell>
               </TableRow>
@@ -90,20 +88,26 @@ export default async function ActionCentrePage({ searchParams }: { searchParams:
                 <TableCell>
                   <Pill value={a.priority} label={t(`priority.${a.priority}`)} />
                 </TableCell>
-                <TableCell className="max-w-80">
-                  <div className="text-caption text-ink-muted">{t(`kind.${a.kind}`)}</div>
-                  <div className="whitespace-normal">{a.issue}</div>
+                <TableCell className="xl:whitespace-normal">
+                  <div className="w-72 whitespace-normal">
+                    <div className="text-caption text-ink-muted">{t(`kind.${a.kind}`)}</div>
+                    <div>{a.issue}</div>
+                    <div className="mt-1 line-clamp-2 text-caption text-ink-muted" title={a.recommended_action}>
+                      {a.recommended_action}
+                    </div>
+                  </div>
                 </TableCell>
                 <TableCell>{a.client_name ?? <span className="text-ink-muted">{t("unassignedClient")}</span>}</TableCell>
-                <TableCell className="max-w-56">
+                <TableCell className="max-w-56 xl:whitespace-normal">
                   {a.prospect_email && <div className="truncate">{a.prospect_name || a.prospect_email}</div>}
                   {a.campaign_name && <div className="truncate text-caption text-ink-muted">{a.campaign_name}</div>}
                 </TableCell>
-                <TableCell className="text-ink-muted">{a.source ? a.source.split(", ").map(platformLabel).join(", ") : "—"}</TableCell>
-                <TableCell className="whitespace-nowrap text-ink-muted" title={format.dateTime(new Date(a.detected_at), { dateStyle: "medium", timeStyle: "short" })}>
-                  {format.relativeTime(new Date(a.detected_at))}
+                <TableCell className="text-ink-muted xl:whitespace-normal">
+                  <div className="w-28 whitespace-normal">{a.source ? a.source.split(", ").map(platformLabel).join(", ") : "—"}</div>
+                  <div className="mt-1 text-caption" title={format.dateTime(new Date(a.detected_at), { dateStyle: "medium", timeStyle: "short" })}>
+                    {t("detectedWhen", { when: format.relativeTime(new Date(a.detected_at)) })}
+                  </div>
                 </TableCell>
-                <TableCell className="max-w-80 whitespace-normal text-body-sm text-ink-body">{a.recommended_action}</TableCell>
                 <TableCell>
                   <Button asChild size="sm" variant={a.priority === "high" ? "default" : "outline"}>
                     <Link href={`/action-centre/${a.id}`}>{t("investigate")}</Link>

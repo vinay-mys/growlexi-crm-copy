@@ -789,7 +789,8 @@
       "subject": "Prospect / campaign",
       "source": "Source",
       "detected": "Detected",
-      "recommended": "Recommended action"
+      "recommended": "Recommended action",
+      "sourceDetected": "Source"
     },
     "investigate": "Investigate",
     "empty": "Nothing here. New exceptions show up as soon as the platforms sync.",
@@ -843,7 +844,8 @@
       "last30": "Last 30 days",
       "total": "All time"
     },
-    "labelNote": "Meerkats gives label counts only, not who carries the label, so open Master Inbox to see the conversations. This item updates on every sync and closes itself when the 7-day count reaches zero."
+    "labelNote": "Meerkats gives label counts only, not who carries the label, so open Master Inbox to see the conversations. This item updates on every sync and closes itself when the 7-day count reaches zero.",
+    "detectedWhen": "Detected {when}"
   },
   "graph": {
     "title": "Graph view",
