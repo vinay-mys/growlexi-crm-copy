@@ -10,7 +10,14 @@ export const otterAgents = {
   detail: (agentKey: string) => otterFetch(`/agents/${encodeURIComponent(agentKey)}`),
   runHistory: (params?: { limit?: number }) =>
     otterFetch(`/agents/run-history${params?.limit ? `?limit=${params.limit}` : ""}`),
-  runs: () => otterFetch("/agents/runs"),
+  /** Every run, test runs included (each row carries is_test). */
+  runs: (params?: { limit?: number; page?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.page) qs.set("page", String(params.page));
+    const q = qs.toString();
+    return otterFetch(`/agents/runs${q ? `?${q}` : ""}`);
+  },
   run: (runId: string) => otterFetch(`/agents/runs/${encodeURIComponent(runId)}`),
   runDetail: (agentKey: string) =>
     otterFetch(`/agents/${encodeURIComponent(agentKey)}/automation-run-detail`),

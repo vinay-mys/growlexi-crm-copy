@@ -441,7 +441,10 @@
       "started": "Started",
       "detail": "Detail",
       "empty": "No runs yet.",
-      "unavailable": "Run history unavailable"
+      "unavailable": "Run history unavailable",
+      "count": "{count, plural, one {# run} other {# runs}} · {tests, plural, =0 {no tests} one {# test} other {# tests}}",
+      "test": "Test",
+      "testHelp": "Test run: started by hand to try the automation, not by its trigger"
     },
     "builder": {
       "title": "New automation",

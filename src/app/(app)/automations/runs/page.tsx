@@ -9,6 +9,10 @@ export const dynamic = "force-dynamic";
 
 type RunRow = {
   id?: string;
+  automation_id?: string;
+  is_test?: boolean;
+  output_summary?: string;
+  error_message?: string | null;
   run_id?: string;
   agent_key?: string;
   agent_name?: string;
@@ -28,22 +32,28 @@ export default async function AutomationRunsPage() {
 
   let runs: RunRow[] = [];
   let error: string | null = null;
+  const names = new Map<string, string>();
   try {
-    const res = (await otterAgents.runHistory({ limit: 50 })) as {
-      data?: RunRow[];
-      runs?: RunRow[];
-      history?: RunRow[];
-    };
-    runs = res.data ?? res.runs ?? res.history ?? [];
+    // /agents/runs lists every run, test runs included; /agents/run-history leaves them out.
+    const [res, agents] = await Promise.all([
+      otterAgents.runs({ limit: 100 }) as Promise<{ runs?: RunRow[]; data?: RunRow[] }>,
+      (otterAgents.list() as Promise<{ data?: Array<{ agent_key?: string; name?: string }> }>).catch(() => ({ data: [] })),
+    ]);
+    runs = res.runs ?? res.data ?? [];
+    for (const a of agents.data ?? []) if (a.agent_key && a.name) names.set(a.agent_key, a.name);
   } catch (err) {
     error = err instanceof Error ? err.message : "not connected";
   }
+  const tests = runs.filter((r) => r.is_test).length;
 
   return (
     <div className="space-y-4">
       <div>
         <h1 className="font-serif text-h3 font-normal text-ink">{t("title")}</h1>
         <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        {runs.length > 0 && (
+          <p className="text-caption text-ink-muted">{t("count", { count: runs.length, tests })}</p>
+        )}
       </div>
 
       {error && (
@@ -79,7 +89,23 @@ export default async function AutomationRunsPage() {
                 const started = r.started_at ?? r.created_at;
                 return (
                   <TableRow key={r.id ?? r.run_id ?? i}>
-                    <TableCell className="font-medium">{r.agent_name ?? r.name ?? r.agent_key ?? "—"}</TableCell>
+                    <TableCell className="font-medium">
+                      <span className="flex items-center gap-2">
+                        <span>
+                          {r.agent_name ??
+                            r.name ??
+                            (r.automation_id ? names.get(r.automation_id) : undefined) ??
+                            r.agent_key ??
+                            r.automation_id ??
+                            "—"}
+                        </span>
+                        {r.is_test && (
+                          <Badge variant="outline" className="shrink-0" title={t("testHelp")}>
+                            {t("test")}
+                          </Badge>
+                        )}
+                      </span>
+                    </TableCell>
                     <TableCell>
                       <Badge
                         variant={
@@ -97,7 +123,7 @@ export default async function AutomationRunsPage() {
                       {started ? new Date(started).toLocaleString(locale) : "—"}
                     </TableCell>
                     <TableCell className="max-w-md truncate text-xs text-muted-foreground">
-                      {r.error ?? r.summary ?? "—"}
+                      {r.error_message || r.error || r.output_summary || r.summary || "—"}
                     </TableCell>
                   </TableRow>
                 );
