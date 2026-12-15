@@ -97,22 +97,32 @@ async function apolloCompanyStages() {
       break;
     }
     const [from, to] = stack.pop()!;
-    queries++;
-    const res = (await otterMetrics.query({
-      metrics: ["apollo_new_contacts"],
-      groupBy: ["organization_name", "stage_name"],
-      orderBy: ["-apollo_new_contacts"],
-      startDate: dayStr(from),
-      endDate: dayStr(to),
-      limit: ROW_LIMIT,
-    })) as { rows?: Row[] };
-    const rows = res.rows ?? [];
+    const slice = async (order: string) => {
+      queries++;
+      const res = (await otterMetrics.query({
+        metrics: ["apollo_new_contacts"],
+        groupBy: ["organization_name", "stage_name"],
+        orderBy: [order],
+        startDate: dayStr(from),
+        endDate: dayStr(to),
+        limit: ROW_LIMIT,
+      })) as { rows?: Row[] };
+      return res.rows ?? [];
+    };
+    let rows = await slice("-apollo_new_contacts");
     if (rows.length >= ROW_LIMIT && from < to) {
       const mid = Math.floor((from + to) / 2);
       stack.push([from, mid], [mid + 1, to]);
       continue;
     }
-    if (rows.length >= ROW_LIMIT) truncated = true;
+    if (rows.length >= ROW_LIMIT) {
+      // One day can't be split further (the dates are daily snapshots, and a bulk
+      // import day holds ~30k contacts): read it from both ends of the sort order.
+      const pairs = new Map(rows.map((r) => [`${text(r.organization_name)}|${text(r.stage_name)}`, r]));
+      for (const r of await slice("apollo_new_contacts")) pairs.set(`${text(r.organization_name)}|${text(r.stage_name)}`, r);
+      if (pairs.size >= 2 * ROW_LIMIT) truncated = true;
+      rows = [...pairs.values()];
+    }
     for (const r of rows) {
       const name = text(r.organization_name).replace(/\s+/g, " ").slice(0, 200);
       if (!usableCompany(name)) continue;
