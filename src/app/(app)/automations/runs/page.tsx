@@ -25,6 +25,8 @@ type RunRow = {
   summary?: string;
 };
 
+type AgentName = { agent_key?: string; name?: string };
+
 /** Run history + logs across all automations (white-label run feed). */
 export default async function AutomationRunsPage() {
   await getServerPrincipal();
@@ -37,10 +39,10 @@ export default async function AutomationRunsPage() {
     // /agents/runs lists every run, test runs included; /agents/run-history leaves them out.
     const [res, agents] = await Promise.all([
       otterAgents.runs({ limit: 100 }) as Promise<{ runs?: RunRow[]; data?: RunRow[] }>,
-      (otterAgents.list() as Promise<{ data?: Array<{ agent_key?: string; name?: string }> }>).catch(() => ({ data: [] })),
+      (otterAgents.list() as Promise<{ agents?: AgentName[]; data?: AgentName[] }>).catch(() => ({ agents: [] as AgentName[], data: undefined })),
     ]);
     runs = res.runs ?? res.data ?? [];
-    for (const a of agents.data ?? []) if (a.agent_key && a.name) names.set(a.agent_key, a.name);
+    for (const a of agents.agents ?? agents.data ?? []) if (a.agent_key && a.name) names.set(a.agent_key, a.name);
   } catch (err) {
     error = err instanceof Error ? err.message : "not connected";
   }
