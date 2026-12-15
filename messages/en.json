@@ -21,7 +21,7 @@
     "sectionOutbound": "Outbound",
     "outbound": "Overview",
     "actionCentre": "Action Centre",
-    "connections": "Connections"
+    "graph": "Graph view"
   },
   "common": {
     "search": "Search",
@@ -836,7 +836,7 @@
     "unassignedClient": "Unassigned"
   },
   "graph": {
-    "title": "Connections",
+    "title": "Graph view",
     "subtitle": "Where every record comes from and how records link to each other. Click any box to drill down.",
     "crumbLabel": "Drill-down path",
     "crumbAll": "All sources",

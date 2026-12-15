@@ -112,7 +112,7 @@ neither is shown.
 - Presets: `GET /metrics/revenue-by-channel`, `/metrics/revenue-by-month`, `/metrics/recommendations`
 - Optional: onboard this app's Postgres as a custom source (read-only DSN) so CRM data gets marts too.
 
-## Connections graph (`src/server/services/graph.service.ts`, `/connections`)
+## Graph view (`src/server/services/graph.service.ts`, `/graph`; `/connections` redirects)
 
 Shows which source feeds which records (organizations, contacts, deals by `external_source`, else
 "crm"; campaigns by platform; meetings by meeting source; open action items by platform) and how
