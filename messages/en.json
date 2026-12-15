@@ -57,6 +57,9 @@
       "apiKey": "API key",
       "keySet": "{prefix} (set — leave blank to keep)",
       "keyUnset": "mk_live_… (not set)",
+      "anthropicKey": "Anthropic API key (Ask AI)",
+      "anthropicUnset": "sk-ant-… (not set)",
+      "anthropicHelp": "Lets Ask AI answer data questions with Claude, looking them up in Meerkats metrics. Each question is billed to this key.",
       "save": "Save",
       "saved": "Saved ✓ — takes effect within 30s.",
       "source": {

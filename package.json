@@ -20,6 +20,7 @@
     "db:seed:outbound": "tsx scripts/seed-outbound.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@neondatabase/serverless": "^1.2.2",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",

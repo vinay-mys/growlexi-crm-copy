@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createHandler } from "@/server/api/factory";
 import { otterChat } from "@/server/otter/chat";
 import { otterAutomations } from "@/server/otter/automations";
+import { analyticsChatService } from "@/server/services/analytics-chat.service";
 
 const Body = z.object({
   messages: z
@@ -43,6 +44,17 @@ export const POST = createHandler({
               .join("\n")}`;
       const payload = (await otterAutomations.author(request)) as Record<string, unknown>;
       return { kind: "automation", ...payload };
+    }
+
+    // With an Anthropic key set, Claude answers from Meerkats metrics in-app;
+    // otherwise fall back to Meerkats' own chat agent.
+    if (await analyticsChatService.enabled()) {
+      const answer = await analyticsChatService.answer({
+        question: latest,
+        earlier: turns.slice(0, -1),
+        model: ctx.body.model,
+      });
+      return { kind: "analytics", ...answer };
     }
 
     const payload = (await otterChat.ask({

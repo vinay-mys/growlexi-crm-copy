@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CrmSettingsForm, NewApiKeyDialog, NewUserDialog, RevokeApiKeyButton } from "@/components/forms/admin-dialogs";
 import { IntegrationSettingsCard } from "@/components/integration-settings-card";
-import { meerkatsApiSettingsView } from "@/server/services/event-definitions.service";
+import { anthropicSettingsView, meerkatsApiSettingsView } from "@/server/services/event-definitions.service";
 import { crmSettings } from "@/server/services/crm-settings.service";
 import { env } from "@/config";
 
@@ -23,7 +23,7 @@ export default async function AdminPage() {
   const isAdmin = principal.kind === "user" && principal.user.role === "admin";
   const [users, integration, keys, settings] = await Promise.all([
     usersRepo.list(),
-    meerkatsApiSettingsView(),
+    Promise.all([meerkatsApiSettingsView(), anthropicSettingsView()]).then(([m, anthropic]) => ({ ...m, anthropic })),
     isAdmin ? db.select().from(apiKeys).orderBy(desc(apiKeys.createdAt)) : Promise.resolve([]),
     crmSettings(),
   ]);

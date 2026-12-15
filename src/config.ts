@@ -28,6 +28,9 @@ const EnvSchema = z.object({
   // ── Otter webhook push (S2: events outbox → dedicated DB) ─────────────────
   OTTER_WEBHOOK_URL: z.string().url().optional(), // …/webhooks/dlt/crm/<projectId>
   OTTER_WEBHOOK_SECRET: z.string().optional(), // HMAC signing secret
+
+  // ── Claude (Ask AI answers data questions in-app; DB setting wins) ────────
+  ANTHROPIC_API_KEY: z.string().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { getServerPrincipal } from "@/server/auth/session";
 import { otterChat } from "@/server/otter/chat";
 import { otterAutomations } from "@/server/otter/automations";
+import { analyticsChatService, CLAUDE_MODELS } from "@/server/services/analytics-chat.service";
 import { EVENT_CATALOG, EVENT_KEYS } from "@/server/events/catalog";
 import { ChatShell } from "@/components/chat-shell";
 import type { BindableEvent } from "@/components/flow-preview";
@@ -35,14 +36,19 @@ export default async function ChatPage({
 
   let models: ModelOpt[] = [];
   let events: BindableEvent[] = [];
+  // In-app Claude answers analytics questions: offer Claude models, first = default.
+  const claude = await analyticsChatService.enabled();
+  if (claude) models = CLAUDE_MODELS.map((v) => ({ value: v, label: v, provider: "anthropic" }));
   await Promise.all([
-    otterChat
-      .models()
-      .then((r) => {
-        const res = r as { models?: ModelOpt[]; data?: ModelOpt[] };
-        models = res.models ?? res.data ?? [];
-      })
-      .catch(() => {}),
+    claude
+      ? Promise.resolve()
+      : otterChat
+          .models()
+          .then((r) => {
+            const res = r as { models?: ModelOpt[]; data?: ModelOpt[] };
+            models = res.models ?? res.data ?? [];
+          })
+          .catch(() => {}),
     otterAutomations
       .bindableEvents()
       .then((r) => {

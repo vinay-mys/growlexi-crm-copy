@@ -15,6 +15,7 @@ type View = {
   keySet: boolean;
   keyPrefix: string | null;
   source: "db" | "env" | "none";
+  anthropic: { keySet: boolean; keyPrefix: string | null; source: "db" | "env" | "none" };
 };
 
 /** Admin: Meerkats.ai API key + project — set/rotate from here, no redeploy. */
@@ -24,6 +25,7 @@ export function IntegrationSettingsCard({ view }: { view: View }) {
   const [baseUrl, setBaseUrl] = useState(view.baseUrl);
   const [projectId, setProjectId] = useState(view.projectId ?? "");
   const [apiKey, setApiKey] = useState("");
+  const [anthropicKey, setAnthropicKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
@@ -37,6 +39,7 @@ export function IntegrationSettingsCard({ view }: { view: View }) {
         baseUrl,
         projectId,
         ...(apiKey.trim() ? { apiKey } : {}),
+        ...(anthropicKey.trim() ? { anthropicApiKey: anthropicKey } : {}),
       }),
     });
     const json = await res.json();
@@ -46,6 +49,7 @@ export function IntegrationSettingsCard({ view }: { view: View }) {
       return;
     }
     setApiKey("");
+    setAnthropicKey("");
     setMsg(t("saved"));
     router.refresh();
   }
@@ -78,6 +82,13 @@ export function IntegrationSettingsCard({ view }: { view: View }) {
             placeholder={view.keySet ? t("keySet", { prefix: view.keyPrefix ?? "" }) : t("keyUnset")}
             className="font-mono text-xs" />
         </div>
+      </div>
+      <div className="mt-3 space-y-1 lg:w-1/3">
+        <Label className="text-xs">{t("anthropicKey")}</Label>
+        <Input type="password" value={anthropicKey} onChange={(e) => setAnthropicKey(e.target.value)}
+          placeholder={view.anthropic.keySet ? t("keySet", { prefix: view.anthropic.keyPrefix ?? "" }) : t("anthropicUnset")}
+          className="font-mono text-xs" autoComplete="off" />
+        <p className="text-xs text-muted-foreground">{t("anthropicHelp")}</p>
       </div>
       <div className="mt-3 flex items-center gap-3">
         <Button size="sm" onClick={save} disabled={busy || !baseUrl.trim() || !projectId.trim()}>

@@ -107,7 +107,12 @@ Meerkats-HMAC-signed, single-use, 10-min TTL and project-bound.
 
 ## Surface 3 — Agents & chat (`src/server/otter/{chat,automations,agents,approvals}.ts`)
 
-- `GET /models`, `POST /chat/ask` `{ query, model? }` (the *Ask AI* page)
+- `GET /models`, `POST /chat/ask` `{ query, model? }` (the *Ask AI* page). Meerkats' `/chat/ask`
+  fails for this project's outbound marts, so when an **Anthropic API key** is set (Admin →
+  Meerkats.ai integration, write-only; env `ANTHROPIC_API_KEY` fallback) analytics questions go
+  to `src/server/services/analytics-chat.service.ts` instead: Claude (`claude-opus-5-5` default,
+  Sonnet/Haiku 5.5 selectable) with one `query_metrics` tool over `POST /metrics/query` and the
+  metric catalog. Automation authoring still goes to Meerkats.
 - Authoring: `GET /automations/bindable-events` → `POST /automations/author` →
   `POST /automations/validate-flow` → `POST /automations/flows`
 - Ops: `GET /agents`, `GET /agents/:key/automation-config|automation-logs`,
@@ -210,13 +215,15 @@ so the pull uses `POST /metrics/query` with the project key and takes what total
 | Setting | Where | Used by |
 |---|---|---|
 | Meerkats API base URL, project id, API key (write-only) | Admin → Meerkats.ai integration | every S2S call |
+| Anthropic API key (write-only) | Admin → Meerkats.ai integration | Ask AI analytics answers |
 | Webhook URL + signing secret (write-only) | Events → Webhook settings | event delivery |
 | Per-platform OAuth apps | Connectors (stored in Meerkats, not locally) | BYO OAuth connects |
 | `crm_live_` keys for Meerkats flows | Admin → API keys | external API |
 
 ## Security invariants
 
-- The Meerkats API key and webhook secret never reach the browser, logs or git.
+- The Meerkats API key, Anthropic key and webhook secret never reach the browser, logs or git.
+  `writeAudit` masks any body field named `*key`, `*secret`, `*token` or `*password`.
 - Secret inputs are write-only (prefix shown, blank = keep).
 - `/connect/callback` holds no secrets and only forwards signed state.
 - Mutating Meerkats calls go through admin-gated, audited routes (`src/server/audit/log.ts`).

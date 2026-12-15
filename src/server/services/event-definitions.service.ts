@@ -206,3 +206,30 @@ export async function meerkatsApiSettingsView() {
     source: cfg.source,
   };
 }
+
+// ── Anthropic (Claude) key for Ask AI (DB > env; write-only in the UI) ───────
+const ANTHROPIC_KEY_KEY = "anthropic_api_key";
+
+export async function anthropicApiKey(): Promise<{ key: string | null; source: "db" | "env" | "none" }> {
+  const map = await settings();
+  const dbKey = map.get(ANTHROPIC_KEY_KEY)?.trim() || null;
+  if (dbKey) return { key: dbKey, source: "db" };
+  const envKey = env().ANTHROPIC_API_KEY ?? null;
+  return { key: envKey, source: envKey ? "env" : "none" };
+}
+
+/** Empty string means keep the current key. */
+export async function saveAnthropicApiKey(apiKey: string | undefined, userId: string | null): Promise<void> {
+  if (apiKey === undefined || !apiKey.trim()) return;
+  await db
+    .insert(appSettings)
+    .values({ key: ANTHROPIC_KEY_KEY, value: apiKey.trim(), updatedBy: userId })
+    .onConflictDoUpdate({ target: appSettings.key, set: { value: apiKey.trim(), updatedBy: userId, updatedAt: new Date() } });
+  invalidateEventCaches();
+}
+
+/** Safe admin view: prefix only. */
+export async function anthropicSettingsView() {
+  const cfg = await anthropicApiKey();
+  return { keySet: !!cfg.key, keyPrefix: cfg.key ? cfg.key.slice(0, 10) + "…" : null, source: cfg.source };
+}
