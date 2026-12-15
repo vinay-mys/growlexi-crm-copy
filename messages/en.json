@@ -678,6 +678,9 @@
       "replies": "Total replies",
       "positive": "Positive replies",
       "awaiting": "Positive replies awaiting follow-up",
+      "sentInstantly": "Emails sent (Instantly)",
+      "sentInstantlyHelp": "EmailBison doesn't report sending by date",
+      "replyRateInstantly": "{rate} reply rate on Instantly",
       "replyRate": "{rate} reply rate",
       "positiveRate": "{rate} of replies",
       "awaitingHelp": "Open now, all dates"

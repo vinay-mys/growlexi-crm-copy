@@ -102,10 +102,15 @@ export const outboundService = {
     // All time: a pulled campaign's lifetime totals (they already include its
     // daily changes); a pushed campaign's every day.
     const all = q.range === "all";
+    // 7d / 30d / 90d: a pulled campaign's replies come from Meerkats' dated
+    // reply log for that range (sending has no per-campaign dates).
+    const win = q.range === "7d" || q.range === "30d" || q.range === "90d" ? q.range : null;
     const metric = (daily: string, total: string) =>
       all
         ? sql.raw(`case when t.campaign_id is not null then t.${total} else coalesce(sum(d.${daily}), 0) end`)
-        : sql.raw(`coalesce(sum(d.${daily}), 0)`);
+        : win && daily !== "delivered"
+          ? sql.raw(`case when w.campaign_id is not null then w.${daily} else coalesce(sum(d.${daily}), 0) end`)
+          : sql.raw(`coalesce(sum(d.${daily}), 0)`);
     const delivered = metric("delivered", "delivered");
     const replies = metric("replies", "replies");
     const positive = metric("positive_replies", "positive_replies");
@@ -119,9 +124,10 @@ export const outboundService = {
         from outbound_campaigns c
         left join organizations o on o.id = c.client_id
         left join outbound_campaign_totals t on t.campaign_id = c.id
+        left join outbound_campaign_windows w on w.campaign_id = c.id and w.window = ${win ?? "none"}
         left join outbound_campaign_daily d on d.campaign_id = c.id and d.day between ${range.from}::date and ${range.to}::date
         where ${where}
-        group by c.id, o.name, t.campaign_id, t.delivered, t.replies, t.positive_replies
+        group by c.id, o.name, t.campaign_id, t.delivered, t.replies, t.positive_replies, w.campaign_id, w.replies, w.positive_replies
         having (${delivered}) + (${replies}) > 0
           or exists (select 1 from action_items a where a.campaign_id = c.id and a.status = 'open')
         order by delivered desc, c.name
@@ -139,7 +145,19 @@ export const outboundService = {
       select count(*)::int as n from action_items a
       left join outbound_campaigns c on c.id = a.campaign_id
       where a.status = 'open' and ${where}`);
-    return { range, totals: { ...totals, awaiting: awaiting?.n ?? 0 }, campaigns, openActions: openActions?.n ?? 0 };
+    // Sending by date exists only for Instantly, account-wide: offer it when no
+    // client filter narrows the view and the daily changes have nothing yet.
+    let instantlySent: { sent: number; replies: number } | null = null;
+    if (win && !q.client && (!q.platform || q.platform === "instantly") && totals.delivered === 0) {
+      const [pw] = await rows<{ sent: number }>(
+        sql`select sent from outbound_platform_windows where platform = 'instantly' and "window" = ${win}`,
+      );
+      if (pw?.sent) {
+        const replies = campaigns.filter((c) => c.platform === "instantly").reduce((a, c) => a + c.replies, 0);
+        instantlySent = { sent: pw.sent, replies };
+      }
+    }
+    return { range, totals: { ...totals, awaiting: awaiting?.n ?? 0 }, instantlySent, campaigns, openActions: openActions?.n ?? 0 };
   },
 
   /** Filter options: clients that own campaigns, and platforms seen. */

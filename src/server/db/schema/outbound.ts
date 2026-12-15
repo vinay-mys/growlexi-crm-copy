@@ -3,7 +3,7 @@ import { actionKind, actionPriority, actionStatus } from "./enums";
 import { organizations } from "./crm";
 import { users } from "./users";
 
-/** Mirror of migrations/1766000000002_outbound.ts and 1766000000004_meerkats-pull.ts. */
+/** Mirror of migrations/1766000000002_outbound.ts, 1766000000004_meerkats-pull.ts and 1766000000005_outbound-windows.ts. */
 
 export const outboundCampaigns = pgTable("outbound_campaigns", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -38,6 +38,31 @@ export const outboundCampaignTotals = pgTable("outbound_campaign_totals", {
   positiveReplies: integer("positive_replies").notNull().default(0),
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Replies and positives per campaign for Meerkats' preset ranges (7d · 30d · 90d), replaced at each pull. */
+export const outboundCampaignWindows = pgTable(
+  "outbound_campaign_windows",
+  {
+    campaignId: uuid("campaign_id").notNull().references(() => outboundCampaigns.id, { onDelete: "cascade" }),
+    window: text("window").notNull(),
+    replies: integer("replies").notNull().default(0),
+    positiveReplies: integer("positive_replies").notNull().default(0),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.campaignId, t.window] })],
+);
+
+/** Emails sent per platform for Meerkats' preset ranges (only Instantly reports sending by date). */
+export const outboundPlatformWindows = pgTable(
+  "outbound_platform_windows",
+  {
+    platform: text("platform").notNull(),
+    window: text("window").notNull(),
+    sent: integer("sent").notNull().default(0),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.platform, t.window] })],
+);
 
 /** One row per Meerkats pull (schedule or manual), with its counts or error. */
 export const meerkatsPullRuns = pgTable("meerkats_pull_runs", {

@@ -2,6 +2,8 @@ import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/server/db/client";
 import {
   meerkatsPullRuns,
+  outboundCampaignWindows,
+  outboundPlatformWindows,
   organizations,
   outboundCampaignDaily,
   outboundCampaigns,
@@ -41,8 +43,8 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" 
 const today = () => new Date().toISOString().slice(0, 10);
 const chunks = <T>(xs: T[], n = 500) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-async function query(metrics: string[], groupBy: string[], orderBy?: string[]): Promise<Row[]> {
-  const res = (await otterMetrics.query({ metrics, groupBy, orderBy, limit: ROW_LIMIT })) as { rows?: Row[] };
+async function query(metrics: string[], groupBy: string[], orderBy?: string[], dateRange?: string): Promise<Row[]> {
+  const res = (await otterMetrics.query({ metrics, groupBy, orderBy, dateRange, limit: ROW_LIMIT })) as { rows?: Row[] };
   return res.rows ?? [];
 }
 
@@ -270,6 +272,71 @@ async function pullCampaigns(): Promise<Part> {
   };
 }
 
+// ── date ranges (7d · 30d · 90d) ────────────────────────────────────────────
+// Meerkats filters by its preset ranges only. Master Inbox's reply log carries
+// dates per campaign; for sending, only Instantly reports by date.
+const WINDOWS = [
+  { window: "7d", range: "last_7_days" },
+  { window: "30d", range: "last_30_days" },
+  { window: "90d", range: "last_90_days" },
+] as const;
+
+async function pullWindows(): Promise<Part> {
+  const out: Part = {};
+  for (const { window, range } of WINDOWS) {
+    const [mi, inst] = await Promise.all([
+      query(["masterinbox_replies_logged", "masterinbox_positive_replies"], ["campaign_name", "campaign_source"], undefined, range),
+      query(["instantly_emails_sent"], [], undefined, range),
+    ]);
+
+    // campaign (platform, name) → replies; same platform mapping as the lifetime pull
+    const per = new Map<string, { platform: string; name: string; replies: number; positive: number }>();
+    for (const r of mi) {
+      const name = text(r.campaign_name).slice(0, 300);
+      if (!name) continue;
+      const source = text(r.campaign_source).toLowerCase();
+      const platform = source === "instantly" || source === "emailbison" ? source : "masterinbox";
+      const key = `${platform}\u0000${name}`;
+      const c = per.get(key) ?? { platform, name, replies: 0, positive: 0 };
+      c.replies += num(r.masterinbox_replies_logged);
+      c.positive += num(r.masterinbox_positive_replies);
+      per.set(key, c);
+    }
+    const list = [...per.values()];
+
+    await db.transaction(async (tx) => {
+      const ids = new Map<string, string>();
+      for (const batch of chunks(list)) {
+        await tx
+          .insert(outboundCampaigns)
+          .values(batch.map((c) => ({ platform: c.platform, externalId: c.name, name: c.name })))
+          .onConflictDoNothing({ target: [outboundCampaigns.platform, outboundCampaigns.externalId] });
+        const found = await tx
+          .select({ id: outboundCampaigns.id, platform: outboundCampaigns.platform, externalId: outboundCampaigns.externalId })
+          .from(outboundCampaigns)
+          .where(inArray(outboundCampaigns.externalId, [...new Set(batch.map((c) => c.name))]));
+        found.forEach((f) => ids.set(`${f.platform}\u0000${f.externalId}`, f.id));
+      }
+      await tx.delete(outboundCampaignWindows).where(eq(outboundCampaignWindows.window, window));
+      const rows = list
+        .map((c) => ({ campaignId: ids.get(`${c.platform}\u0000${c.name}`), window, replies: c.replies, positiveReplies: c.positive }))
+        .filter((r): r is typeof r & { campaignId: string } => Boolean(r.campaignId));
+      for (const batch of chunks(rows)) await tx.insert(outboundCampaignWindows).values(batch);
+      await tx
+        .insert(outboundPlatformWindows)
+        .values({ platform: "instantly", window, sent: num(inst[0]?.instantly_emails_sent), syncedAt: new Date() })
+        .onConflictDoUpdate({
+          target: [outboundPlatformWindows.platform, outboundPlatformWindows.window],
+          set: { sent: sql`excluded.sent`, syncedAt: sql`excluded.synced_at` },
+        });
+      out[`${window}Campaigns`] = rows.length;
+      out[`${window}Replies`] = rows.reduce((a, r) => a + r.replies, 0);
+      out[`${window}InstantlySent`] = num(inst[0]?.instantly_emails_sent);
+    });
+  }
+  return out;
+}
+
 // ── runs ────────────────────────────────────────────────────────────────────
 export const meerkatsPullService = {
   /** One pull. A scheduled pull skips when another ran in the last hour; any pull skips while one is running. */
@@ -296,6 +363,7 @@ export const meerkatsPullService = {
     for (const [part, fn] of [
       ["organizations", pullOrganizations],
       ["campaigns", pullCampaigns],
+      ["windows", pullWindows],
     ] as const) {
       try {
         stats[part] = await fn();

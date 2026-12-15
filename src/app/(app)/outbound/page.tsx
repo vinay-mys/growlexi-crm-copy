@@ -29,7 +29,7 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
     meerkatsPullService.recentRuns(1),
   ]);
   const n = (v: number) => format.number(v);
-  const pct = (num: number, den: number) => (den ? format.number(num / den, { style: "percent", maximumFractionDigits: 1 }) : "—");
+  const pct = (num: number, den: number) => (den ? format.number(num / den, { style: "percent", maximumFractionDigits: num / den < 0.01 ? 2 : 1 }) : "—");
   const d = (s: string) => format.dateTime(new Date(`${s}T00:00:00`), { day: "numeric", month: "short", year: "numeric" });
   const actionHref = `/action-centre?${new URLSearchParams(Object.fromEntries(Object.entries({ client: q.client, platform: q.platform }).filter(([, v]) => v)) as Record<string, string>)}`;
 
@@ -60,10 +60,23 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
       <OutboundFilters clients={filters.clients} platforms={filters.platforms} withRange />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <FieldCard label={t("kpi.delivered")}>
-          <span className="font-serif text-h4">{n(data.totals.delivered)}</span>
-        </FieldCard>
-        <FieldCard label={t("kpi.replies")} caption={t("kpi.replyRate", { rate: pct(data.totals.replies, data.totals.delivered) })}>
+        {data.instantlySent ? (
+          <FieldCard label={t("kpi.sentInstantly")} caption={t("kpi.sentInstantlyHelp")}>
+            <span className="font-serif text-h4">{n(data.instantlySent.sent)}</span>
+          </FieldCard>
+        ) : (
+          <FieldCard label={t("kpi.delivered")}>
+            <span className="font-serif text-h4">{n(data.totals.delivered)}</span>
+          </FieldCard>
+        )}
+        <FieldCard
+          label={t("kpi.replies")}
+          caption={
+            data.instantlySent
+              ? t("kpi.replyRateInstantly", { rate: pct(data.instantlySent.replies, data.instantlySent.sent) })
+              : t("kpi.replyRate", { rate: pct(data.totals.replies, data.totals.delivered) })
+          }
+        >
           <span className="font-serif text-h4">{n(data.totals.replies)}</span>
         </FieldCard>
         <FieldCard label={t("kpi.positive")} caption={t("kpi.positiveRate", { rate: pct(data.totals.positive, data.totals.replies) })}>
@@ -119,7 +132,7 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
                     {c.name}
                   </TableCell>
                   <TableCell className="text-ink-muted">{platformLabel(c.platform)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{n(c.delivered)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{data.instantlySent && !c.delivered ? "—" : n(c.delivered)}</TableCell>
                   <TableCell className="text-right tabular-nums">{n(c.replies)}</TableCell>
                   <TableCell className="text-right tabular-nums">{n(c.positive)}</TableCell>
                   <TableCell className="text-right tabular-nums text-ink-muted">{pct(c.replies, c.delivered)}</TableCell>

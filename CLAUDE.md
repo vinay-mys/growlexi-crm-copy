@@ -196,6 +196,11 @@ so the pull uses `POST /metrics/query` with the project key and takes what total
   (google, outlook, custom) become `masterinbox` campaigns. Each pull adds the change since
   the last one to that day's `outbound_campaign_daily`, so dated history builds up from the
   second pull. The Outbound overview's default **All time** range reads the totals.
+- **Date ranges**: each pull also stores Meerkats' preset ranges (last 7/30/90 days) in
+  `outbound_campaign_windows` (replies and positives per campaign, from Master Inbox's dated
+  reply log) and `outbound_platform_windows` (emails sent; only Instantly reports sending by
+  date). The 7d/30d/90d views read these; per-campaign delivered shows "—" there. Custom
+  ranges still use the daily changes.
 - Runs: one minute after start, then every 6h (skips if one ran in the last hour), and
   **Sync from Meerkats** on `/outbound` (`POST /api/v1/admin/meerkats-pull`, manager/admin).
   Each run is logged in `meerkats_pull_runs`. Pulled records emit no `crm.*` events.
