@@ -27,9 +27,9 @@ async function totals(metrics: string[], dateRange?: string): Promise<Totals | n
 type Row = Record<string, string | number | null>;
 
 /** Grouped rows (e.g. per campaign); [] when the query fails. */
-async function grouped(metrics: string[], groupBy: string[], orderBy: string[], limit: number): Promise<Row[]> {
+async function grouped(metrics: string[], groupBy: string[], orderBy: string[], limit: number, dateRange?: string): Promise<Row[]> {
   try {
-    const res = (await otterMetrics.query({ metrics, groupBy, orderBy, limit })) as { rows?: Row[] };
+    const res = (await otterMetrics.query({ metrics, groupBy, orderBy, limit, dateRange })) as { rows?: Row[] };
     return res.rows ?? [];
   } catch (err) {
     console.warn("[meerkats-summary]", metrics[0], err instanceof Error ? err.message : err);
@@ -64,6 +64,52 @@ export type MeerkatsSummary = {
     emails: { delivered: number; replied: number; bounced: number };
   } | null;
 };
+
+/**
+ * The same numbers for Meerkats' preset ranges, where its marts carry dates:
+ * Instantly sending, leads contacted and opportunity count; Master Inbox
+ * replies; Apollo contacts, accounts, calls and emails. Bounces, opportunity
+ * value, EmailBison sending and mailboxes have no dates in Meerkats.
+ */
+export const SUMMARY_RANGES = ["all", "7d", "30d", "90d"] as const;
+export type SummaryRange = (typeof SUMMARY_RANGES)[number];
+const PRESET: Record<Exclude<SummaryRange, "all">, string> = { "7d": "last_7_days", "30d": "last_30_days", "90d": "last_90_days" };
+
+export type MeerkatsWindow = {
+  range: Exclude<SummaryRange, "all">;
+  instantly: { sent: number; leadsContacted: number; opportunities: number } | null;
+  replies: { total: number; positive: number } | null;
+  prospecting: { apolloContacts: number; apolloAccounts: number } | null;
+  apollo: MeerkatsSummary["apollo"];
+};
+
+async function loadWindow(range: Exclude<SummaryRange, "all">): Promise<MeerkatsWindow> {
+  const dr = PRESET[range];
+  const [inst, mi, contacts, accounts, mail, byOwner] = await Promise.all([
+    totals(["instantly_emails_sent", "instantly_new_leads_contacted", "instantly_opportunities"], dr),
+    totals(["masterinbox_replies_logged", "masterinbox_positive_replies"], dr),
+    totals(["apollo_new_contacts"], dr),
+    totals(["apollo_new_accounts"], dr),
+    totals(["apollo_emails_delivered", "apollo_emails_replied", "apollo_emails_bounced"], dr),
+    grouped(["apollo_activities"], ["owner_name", "activity_kind"], ["-apollo_activities"], 20, dr),
+  ]);
+  const calls = byOwner.filter((r) => r.activity_kind === "call" && r.owner_name);
+  return {
+    range,
+    instantly: inst
+      ? { sent: n(inst.instantly_emails_sent), leadsContacted: n(inst.instantly_new_leads_contacted), opportunities: n(inst.instantly_opportunities) }
+      : null,
+    replies: mi ? { total: n(mi.masterinbox_replies_logged), positive: n(mi.masterinbox_positive_replies) } : null,
+    prospecting: contacts || accounts ? { apolloContacts: n(contacts?.apollo_new_contacts), apolloAccounts: n(accounts?.apollo_new_accounts) } : null,
+    apollo: {
+      calls: calls.reduce((a, r) => a + n(r.apollo_activities as number), 0),
+      callsByOwner: calls.slice(0, 3).map((r) => ({ owner: String(r.owner_name), calls: n(r.apollo_activities as number) })),
+      emails: { delivered: n(mail?.apollo_emails_delivered), replied: n(mail?.apollo_emails_replied), bounced: n(mail?.apollo_emails_bounced) },
+    },
+  };
+}
+
+const windowCache = new Map<string, { at: number; value: MeerkatsWindow }>();
 
 let cache: { at: number; value: MeerkatsSummary } | null = null;
 
@@ -193,6 +239,15 @@ async function load(): Promise<MeerkatsSummary> {
 }
 
 export const meerkatsSummaryService = {
+  /** Dated numbers for a preset range (cached like get()). */
+  async window(range: Exclude<SummaryRange, "all">): Promise<MeerkatsWindow> {
+    const hit = windowCache.get(range);
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+    const value = await loadWindow(range);
+    windowCache.set(range, { at: Date.now(), value });
+    return value;
+  },
+
   /** Cached aggregates; null when the Meerkats integration isn't configured or nothing answered. */
   async get(): Promise<MeerkatsSummary | null> {
     if (cache && Date.now() - cache.at < TTL_MS) return cache.value;

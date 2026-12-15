@@ -15,6 +15,38 @@ import { platformLabel } from "@/lib/platforms";
 
 const ALL = "__all";
 
+/** Preset range picker (dashboard): writes ?range=, all time clears it. */
+export function RangeSelect({ ranges }: { ranges: readonly string[] }) {
+  const t = useTranslations("outbound");
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const range = params.get("range") ?? "all";
+  return (
+    <Select
+      value={range}
+      onValueChange={(v) => {
+        const next = new URLSearchParams(params.toString());
+        if (v === "all") next.delete("range");
+        else next.set("range", v);
+        const q = next.toString();
+        router.push(q ? `${pathname}?${q}` : pathname);
+      }}
+    >
+      <SelectTrigger className="w-40" aria-label={t("rangeLabel")}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {ranges.map((r) => (
+          <SelectItem key={r} value={r}>
+            {t(`range.${r}`)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /** Query-string filter bar shared by the Overview and the Action Centre. */
 export function OutboundFilters({
   clients,

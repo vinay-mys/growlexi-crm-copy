@@ -6,7 +6,8 @@ import { dashboardStats, taskService } from "@/server/services/activity.service"
 import { dealService } from "@/server/services/deal.service";
 import { meetingService } from "@/server/services/meeting.service";
 import { options } from "@/server/services/options.service";
-import { meerkatsSummaryService } from "@/server/services/meerkats-summary.service";
+import { SUMMARY_RANGES, meerkatsSummaryService } from "@/server/services/meerkats-summary.service";
+import { RangeSelect } from "@/components/outbound";
 import { outboundService } from "@/server/services/outbound.service";
 import { OutboundQuery } from "@/server/api/schemas";
 import { ACTION_KINDS } from "@/server/db/schema/enums";
@@ -18,11 +19,14 @@ import { DEAL_STAGES } from "@/lib/stages";
 
 export const dynamic = "force-dynamic";
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<Record<string, string>> }) {
   const principal = await getServerPrincipal();
   const me = actorId(principal);
-  const [t, ts, tm, ta, format, stats, pipeline, upcoming, recent, myTasks, users, mk, top, actions] = await Promise.all([
+  const requested = (await searchParams).range;
+  const range = (SUMMARY_RANGES as readonly string[]).includes(requested) ? (requested as (typeof SUMMARY_RANGES)[number]) : "all";
+  const [t, to, ts, tm, ta, format, stats, pipeline, upcoming, recent, myTasks, users, mk, win, ob, actions] = await Promise.all([
     getTranslations("crm.dashboard"),
+    getTranslations("outbound"),
     getTranslations("crm.stages.deal"),
     getTranslations("crm.meeting"),
     getTranslations("actions.kind"),
@@ -34,10 +38,8 @@ export default async function DashboardPage() {
     taskService.list(principal, { filter: "open", mine: true, page: 1, pageSize: 8 }),
     options.users(),
     meerkatsSummaryService.get().catch(() => null),
-    outboundService
-      .overview(OutboundQuery.parse({ sort: "positive" }))
-      .then((o) => o.campaigns.filter((c) => c.positive > 0).slice(0, 5))
-      .catch(() => []),
+    range === "all" ? Promise.resolve(null) : meerkatsSummaryService.window(range).catch(() => null),
+    outboundService.overview(OutboundQuery.parse({ sort: "positive", range })).catch(() => null),
     outboundService.openActionsByKind().catch(() => ({}) as Partial<Record<string, number>>),
   ]);
   const money = (n: number) => format.number(n, { maximumFractionDigits: 0 });
@@ -49,20 +51,57 @@ export default async function DashboardPage() {
     den ? format.number(num / den, { style: "percent", maximumFractionDigits: num / den < 0.01 ? 2 : 1 }) : "—";
   const opps = mk?.opportunities;
   const hasDeals = pipeline.some((p) => p.count > 0);
+  const top = (ob?.campaigns ?? []).filter((c) => c.positive > 0).slice(0, 5);
+  const rangeLabel = to(`range.${range}`);
+  // The numbers for the selected range. Meerkats dates Instantly sending, leads
+  // and opportunity count, Master Inbox replies and Apollo; EmailBison sends come
+  // from the pull's own daily history (complete only after it covers the range).
+  const ebSent = ob?.datedSent?.emailbison ?? 0;
+  const ebSince = ob?.datedSent?.emailbisonSince ?? null;
+  const view = win
+    ? {
+        sent: (win.instantly?.sent ?? 0) + ebSent,
+        instantlySent: win.instantly?.sent ?? 0,
+        emailbisonSent: ebSent,
+        replies: win.replies?.total ?? 0,
+        positive: win.replies?.positive ?? 0,
+        leads: win.instantly?.leadsContacted ?? 0,
+        oppCount: win.instantly?.opportunities ?? 0,
+        contacts: win.prospecting?.apolloContacts ?? 0,
+        accounts: win.prospecting?.apolloAccounts ?? 0,
+        apollo: win.apollo,
+      }
+    : {
+        sent: mk?.sending?.sent ?? 0,
+        instantlySent: mk?.sending?.instantly ?? 0,
+        emailbisonSent: mk?.sending?.emailbison ?? 0,
+        replies: mk?.replies?.total ?? 0,
+        positive: mk?.replies?.positive ?? 0,
+        leads: mk?.sending?.leadsContacted ?? 0,
+        oppCount: opps?.count ?? 0,
+        contacts: mk?.prospecting?.apolloContacts ?? 0,
+        accounts: mk?.prospecting?.apolloAccounts ?? 0,
+        apollo: mk?.apollo ?? null,
+      };
+  const since = ebSince ? format.dateTime(new Date(`${ebSince}T00:00:00Z`), { day: "numeric", month: "short" }) : null;
+  const sentSplit = since
+    ? t("outbound.sentSplitSince", { instantly: n(view.instantlySent), emailbison: n(view.emailbisonSent), since })
+    : t("outbound.sentSplit", { instantly: n(view.instantlySent), emailbison: n(view.emailbisonSent) });
   const funnel = mk
     ? [
-        { key: "leads", value: mk.sending?.leadsContacted ?? 0 },
-        { key: "sent", value: mk.sending?.sent ?? 0 },
-        { key: "replies", value: mk.replies?.total ?? 0 },
-        { key: "positive", value: mk.replies?.positive ?? 0 },
-        { key: "opps", value: opps?.count ?? 0 },
+        // Leads contacted is Instantly-only within a range, so it leaves the funnel there.
+        ...(win ? [] : [{ key: "leads", value: view.leads }]),
+        { key: "sent", value: view.sent },
+        { key: "replies", value: view.replies },
+        { key: "positive", value: view.positive },
+        { key: "opps", value: view.oppCount },
       ]
     : [];
   // log scale: the steps span five orders of magnitude
   const maxLog = Math.log10(Math.max(10, ...funnel.map((f) => f.value)));
   const bar = (v: number) => (v > 0 ? Math.max(2, (Math.log10(v + 1) / maxLog) * 100) : 0);
   const dl = mk?.deliverability;
-  const ap = mk?.apollo;
+  const ap = view.apollo;
   const openTotal = ACTION_KINDS.reduce((a, k) => a + (actions[k] ?? 0), 0);
   const bounceTone = (bounces: number, sent: number) => (sent && bounces / sent >= 0.02 ? "text-warning" : "text-ink");
   const card = "rounded-xl border border-line bg-surface p-5 shadow-card";
@@ -70,9 +109,12 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <div className="space-y-1">
-        <h1 className="font-serif text-h3 font-normal text-ink">{t("greeting", { name })}</h1>
-        <p className="text-body-sm text-ink-muted">{t("subtitle")}</p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="font-serif text-h3 font-normal text-ink">{t("greeting", { name })}</h1>
+          <p className="text-body-sm text-ink-muted">{t("subtitle")}</p>
+        </div>
+        <RangeSelect ranges={SUMMARY_RANGES} />
       </div>
 
       <section className="space-y-3">
@@ -80,7 +122,7 @@ export default async function DashboardPage() {
           <h2 className="font-serif text-h4 text-ink">{t("outbound.title")}</h2>
           {mk && (
             <span className="text-caption text-ink-muted">
-              {t("outbound.source", { when: format.relativeTime(new Date(mk.asOf)) })}
+              {t("outbound.source", { range: rangeLabel, when: format.relativeTime(new Date(mk.asOf)) })}
             </span>
           )}
         </div>
@@ -88,35 +130,45 @@ export default async function DashboardPage() {
           <p className="text-body-sm text-ink-muted">{t("outbound.unavailable")}</p>
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <FieldCard
-              label={t("outbound.sent")}
-              caption={
-                mk.last7
-                  ? t("outbound.sent7", { n: n(mk.last7.instantlySent) })
-                  : t("outbound.sentSplit", { instantly: n(mk.sending?.instantly ?? 0), emailbison: n(mk.sending?.emailbison ?? 0) })
-              }
-            >
-              <span className="font-serif text-h4" title={t("outbound.sentSplit", { instantly: n(mk.sending?.instantly ?? 0), emailbison: n(mk.sending?.emailbison ?? 0) })}>
-                {n(mk.sending?.sent ?? 0)}
-              </span>
+            <FieldCard label={t("outbound.sent")} caption={sentSplit}>
+              <span className="font-serif text-h4">{n(view.sent)}</span>
             </FieldCard>
             <FieldCard
               label={t("outbound.replies")}
-              caption={t("outbound.replyRate", { rate: pct(mk.replies?.total ?? 0, mk.sending?.sent ?? 0), n: n(mk.replies?.last7 ?? 0) })}
+              caption={
+                win
+                  ? since
+                    ? t("outbound.replyRatePending")
+                    : t("outbound.replyRateOnly", { rate: pct(view.replies, view.sent) })
+                  : t("outbound.replyRate", { rate: pct(view.replies, view.sent), n: n(mk.replies?.last7 ?? 0) })
+              }
             >
-              <span className="font-serif text-h4">{n(mk.replies?.total ?? 0)}</span>
+              <span className="font-serif text-h4">{n(view.replies)}</span>
             </FieldCard>
             <FieldCard
               label={t("outbound.positive")}
-              caption={t("outbound.positiveCaption", { share: pct(mk.replies?.positive ?? 0, mk.replies?.total ?? 0), n: n(mk.replies?.positiveLast7 ?? 0) })}
+              caption={
+                win
+                  ? t("outbound.positiveShare", { share: pct(view.positive, view.replies) })
+                  : t("outbound.positiveCaption", { share: pct(view.positive, view.replies), n: n(mk.replies?.positiveLast7 ?? 0) })
+              }
             >
-              <span className="font-serif text-h4">{n(mk.replies?.positive ?? 0)}</span>
+              <span className="font-serif text-h4">{n(view.positive)}</span>
             </FieldCard>
-            <FieldCard label={t("outbound.opps")} caption={t("outbound.oppsCaption", { count: opps?.count ?? 0 })}>
-              <span className="font-serif text-h4">{money(opps?.value ?? 0)}</span>
-            </FieldCard>
-            <FieldCard label={t("outbound.leads")} caption={t("outbound.bounces", { n: n(mk.sending?.bounces ?? 0) })}>
-              <span className="font-serif text-h4">{n(mk.sending?.leadsContacted ?? 0)}</span>
+            {win ? (
+              <FieldCard label={t("outbound.opps")} caption={t("outbound.oppsWindow", { value: money(opps?.value ?? 0) })}>
+                <span className="font-serif text-h4">{n(view.oppCount)}</span>
+              </FieldCard>
+            ) : (
+              <FieldCard label={t("outbound.oppValue")} caption={t("outbound.oppsCaption", { count: opps?.count ?? 0 })}>
+                <span className="font-serif text-h4">{money(opps?.value ?? 0)}</span>
+              </FieldCard>
+            )}
+            <FieldCard
+              label={t("outbound.leads")}
+              caption={win ? t("outbound.leadsWindow") : t("outbound.bounces", { n: n(mk.sending?.bounces ?? 0) })}
+            >
+              <span className="font-serif text-h4">{n(view.leads)}</span>
             </FieldCard>
             <FieldCard
               label={t("outbound.mailboxes")}
@@ -136,7 +188,7 @@ export default async function DashboardPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <section className={card}>
             <h2 className="font-serif text-h4 text-ink">{t("funnel.title")}</h2>
-            <p className="mb-4 text-caption text-ink-muted">{t("funnel.help")}</p>
+            <p className="mb-4 text-caption text-ink-muted">{win ? t("funnel.helpWindow", { range: rangeLabel.toLowerCase() }) : t("funnel.help")}</p>
             <ul className="space-y-3">
               {funnel.map((f, i) => (
                 <li key={f.key} className="grid grid-cols-[130px_minmax(0,1fr)_110px] items-center gap-3 text-body-sm">
@@ -181,7 +233,7 @@ export default async function DashboardPage() {
 
           <section className={card}>
             <h2 className="font-serif text-h4 text-ink">{t("top.title")}</h2>
-            <p className="mb-4 text-caption text-ink-muted">{t("top.help")}</p>
+            <p className="mb-4 text-caption text-ink-muted">{t("top.help", { range: rangeLabel.toLowerCase() })}</p>
             {top.length === 0 ? (
               <p className="text-body-sm text-ink-muted">{t("top.empty")}</p>
             ) : (
@@ -210,10 +262,10 @@ export default async function DashboardPage() {
               </table>
             )}
             <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-caption">
-              <Link href="/outbound?sort=positive" className="text-link hover:underline">
+              <Link href={`/outbound?sort=positive${win ? `&range=${range}` : ""}`} className="text-link hover:underline">
                 {t("top.byPositive")}
               </Link>
-              <Link href="/outbound?sort=rate" className="text-link hover:underline">
+              <Link href={`/outbound?sort=rate${win ? `&range=${range}` : ""}`} className="text-link hover:underline">
                 {t("top.byRate")}
               </Link>
             </div>
@@ -274,15 +326,15 @@ export default async function DashboardPage() {
         </div>
       )}
 
-      {mk && (mk.prospecting || ap) && (
+      {mk && (mk.prospecting || win?.prospecting || ap) && (
         <section className="space-y-3">
           <div>
             <h2 className="font-serif text-h4 text-ink">{t("prospecting.title")}</h2>
-            <p className="text-caption text-ink-muted">{t("prospecting.help")}</p>
+            <p className="text-caption text-ink-muted">{t("prospecting.help", { range: rangeLabel.toLowerCase() })}</p>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            <FieldCard label={t("prospecting.contacts")} caption={t("prospecting.accounts", { n: n(mk.prospecting?.apolloAccounts ?? 0) })}>
-              <span className="font-serif text-h4">{n(mk.prospecting?.apolloContacts ?? 0)}</span>
+            <FieldCard label={t("prospecting.contacts")} caption={t("prospecting.accounts", { n: n(view.accounts) })}>
+              <span className="font-serif text-h4">{n(view.contacts)}</span>
             </FieldCard>
             <FieldCard
               label={t("prospecting.calls")}
