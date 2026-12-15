@@ -228,7 +228,7 @@
       "attention": {
         "title": "Needs attention",
         "help": "Open items in the Action Centre, found on every sync.",
-        "none": "Nothing open. Every positive reply has been answered.",
+        "none": "Nothing open. These checks need individual replies, which the Meerkats sync doesn't provide yet (it brings totals only).",
         "open": "Open the Action Centre"
       },
       "top": {
