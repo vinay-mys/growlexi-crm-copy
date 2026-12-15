@@ -26,7 +26,7 @@ import { outboundService } from "./outbound.service";
  * pull creates thousands of them.
  */
 
-const ROW_LIMIT = 10_000; // per metrics query; stats flag a result that hits it
+const ROW_LIMIT = 5_000; // Meerkats returns at most 5,000 rows per metrics query
 const SCHEDULE_MIN_GAP_MS = 60 * 60 * 1000; // a scheduled pull skips if one ran in the last hour
 const STALE_RUN_MS = 15 * 60 * 1000; // a "running" row older than this is treated as dead
 
@@ -41,9 +41,22 @@ const text = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" 
 const today = () => new Date().toISOString().slice(0, 10);
 const chunks = <T>(xs: T[], n = 500) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
 
-async function query(metrics: string[], groupBy: string[]): Promise<Row[]> {
-  const res = (await otterMetrics.query({ metrics, groupBy, limit: ROW_LIMIT })) as { rows?: Row[] };
+async function query(metrics: string[], groupBy: string[], orderBy?: string[]): Promise<Row[]> {
+  const res = (await otterMetrics.query({ metrics, groupBy, orderBy, limit: ROW_LIMIT })) as { rows?: Row[] };
   return res.rows ?? [];
+}
+
+/**
+ * Up to 2× the row cap for one measure grouped by one dimension: Meerkats only
+ * sorts by measures, so take the top rows by the measure and the bottom rows,
+ * and merge them. `truncated` when both ends are full and don't overlap.
+ */
+async function queryBothEnds(metric: string, dim: string): Promise<{ rows: Row[]; truncated: boolean }> {
+  const [top, bottom] = await Promise.all([query([metric], [dim], [metric]), query([metric], [dim], [`-${metric}`])]);
+  const seen = new Map<string, Row>();
+  for (const r of [...top, ...bottom]) seen.set(text(r[dim]), r);
+  const truncated = top.length >= ROW_LIMIT && bottom.length >= ROW_LIMIT && seen.size >= top.length + bottom.length;
+  return { rows: [...seen.values()], truncated };
 }
 
 /** A company name worth a record: has a letter, isn't a placeholder. */
@@ -53,10 +66,12 @@ function usableCompany(name: string) {
 
 // ── organizations ───────────────────────────────────────────────────────────
 async function pullOrganizations(): Promise<Part> {
-  const [apollo, masterinbox] = await Promise.all([
-    query(["apollo_new_contacts"], ["organization_name"]),
-    query(["masterinbox_prospects_added"], ["company_name"]),
+  const [apolloRes, masterinboxRes] = await Promise.all([
+    queryBothEnds("apollo_new_contacts", "organization_name"),
+    queryBothEnds("masterinbox_prospects_added", "company_name"),
   ]);
+  const apollo = apolloRes.rows;
+  const masterinbox = masterinboxRes.rows;
 
   // lowercased name → first source that named it (Apollo first)
   const wanted = new Map<string, { name: string; source: string }>();
@@ -87,7 +102,7 @@ async function pullOrganizations(): Promise<Part> {
   return {
     apolloRows: apollo.length,
     masterinboxRows: masterinbox.length,
-    truncated: apollo.length >= ROW_LIMIT || masterinbox.length >= ROW_LIMIT,
+    truncated: apolloRes.truncated || masterinboxRes.truncated,
     companies: wanted.size,
     created,
     alreadyThere: wanted.size - fresh.length,
