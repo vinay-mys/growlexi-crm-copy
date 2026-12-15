@@ -7,6 +7,8 @@ const Query = z.object({
   groupBy: z.array(z.string()).optional(),
   orderBy: z.array(z.string()).optional(),
   dateRange: z.string().optional(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   limit: z.number().int().min(1).max(500).optional(),
 });
 

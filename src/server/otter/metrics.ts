@@ -5,6 +5,9 @@ export type MetricsQuery = {
   groupBy?: string[];
   orderBy?: string[];
   dateRange?: string;
+  /** Custom range (YYYY-MM-DD), overrides dateRange. */
+  startDate?: string;
+  endDate?: string;
   limit?: number;
 };
 
