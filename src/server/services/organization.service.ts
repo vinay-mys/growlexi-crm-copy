@@ -120,7 +120,23 @@ export const organizationService = {
   },
 
   /** Lightweight picker for selects. */
-  options: () => db.select({ id: organizations.id, name: organizations.name, domain: organizations.domain }).from(organizations).orderBy(asc(organizations.name)),
+  /**
+   * Picker options. Leaves out name-only prospects synced from Meerkats (no
+   * domain, still "prospect", nothing linked): thousands of them would make
+   * every picker unusable. They stay on the Organizations page; one shows up
+   * here once it has a domain, moves stage, or gets a contact, deal or campaign.
+   */
+  options: () =>
+    db
+      .select({ id: organizations.id, name: organizations.name, domain: organizations.domain })
+      .from(organizations)
+      .where(
+        sql`not (${organizations.externalSource} is not null and ${organizations.domain} is null and ${organizations.stage} = 'prospect')
+          or exists (select 1 from contacts c where c.organization_id = ${organizations.id})
+          or exists (select 1 from deals d where d.organization_id = ${organizations.id})
+          or exists (select 1 from outbound_campaigns oc where oc.client_id = ${organizations.id})`,
+      )
+      .orderBy(asc(organizations.name)),
 
   related: async (id: string) => ({
     contacts: await db.select().from(contacts).where(eq(contacts.organizationId, id)).orderBy(asc(contacts.firstName)),
