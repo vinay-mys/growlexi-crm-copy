@@ -20,7 +20,8 @@
     "menu": "Menu",
     "sectionOutbound": "Outbound",
     "outbound": "Overview",
-    "actionCentre": "Action Centre"
+    "actionCentre": "Action Centre",
+    "connections": "Connections"
   },
   "common": {
     "search": "Search",
@@ -833,5 +834,85 @@
     },
     "recommended": "Recommended action",
     "unassignedClient": "Unassigned"
+  },
+  "graph": {
+    "title": "Connections",
+    "subtitle": "Where every record comes from and how records link to each other. Click any box to drill down.",
+    "crumbLabel": "Drill-down path",
+    "crumbAll": "All sources",
+    "overviewTitle": "Sources and records",
+    "overviewHelp": "Each source on the left feeds the record types on the right; the number on a line is how many records it brought in.",
+    "legend": "Green arcs show how records connect: campaigns to their client organizations and open Action Centre items, meetings matched to organizations, and organizations to their contacts and deals.",
+    "sourceTitle": "What {source} feeds",
+    "sourceHelp": "Pick a record type to see its breakdown and the records themselves.",
+    "focusTitle": "{entity}: sources, breakdown and links",
+    "focusHelp": "Pick a source or a breakdown to narrow the list below; click it again to clear it. Linked records count what the current selection connects to.",
+    "graphLabel": "Relationship graph of sources and records",
+    "col": {
+      "sources": "Sources",
+      "records": "Records",
+      "breakdown": "Breakdown",
+      "linked": "Linked records"
+    },
+    "records": "{count, plural, one {# record} other {{n} records}}",
+    "linkedCount": "{n} linked",
+    "showing": "Showing {shown} of {total}",
+    "noRecords": "No records match this selection.",
+    "empty": "No records yet. Run Sync from Meerkats on the Outbound overview to bring them in.",
+    "untitled": "(no name)",
+    "source": {
+      "crm": "Entered in the CRM",
+      "manual": "Added manually",
+      "fathom": "Fathom",
+      "google_calendar": "Google Calendar",
+      "multiple": "Several platforms"
+    },
+    "entity": {
+      "organizations": "Organizations",
+      "campaigns": "Campaigns",
+      "contacts": "Contacts",
+      "deals": "Deals",
+      "meetings": "Meetings",
+      "actions": "Open action items"
+    },
+    "group": {
+      "linked": "Linked to an organization",
+      "unlinked": "No organization",
+      "matched": "Matched to an organization",
+      "unmatched": "Not matched",
+      "unknown": "No status"
+    },
+    "cols": {
+      "organizations": {
+        "title": "Organization",
+        "detail": "Stage",
+        "extra": "Campaigns"
+      },
+      "campaigns": {
+        "title": "Campaign",
+        "detail": "Client",
+        "extra": "Sent"
+      },
+      "contacts": {
+        "title": "Contact",
+        "detail": "Email",
+        "extra": "Organization"
+      },
+      "deals": {
+        "title": "Deal",
+        "detail": "Stage",
+        "extra": "Amount"
+      },
+      "meetings": {
+        "title": "Meeting",
+        "detail": "Organization",
+        "extra": "Date"
+      },
+      "actions": {
+        "title": "Issue",
+        "detail": "Kind",
+        "extra": "Priority"
+      }
+    }
   }
 }

@@ -21,6 +21,7 @@ import {
   Users,
   Workflow,
   Menu,
+  Network,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ const SECTIONS = [
     key: "sectionSales",
     items: [
       { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
+      { href: "/connections", key: "connections", icon: Network },
       { href: "/organizations", key: "organizations", icon: Building2 },
       { href: "/contacts", key: "contacts", icon: Users },
       { href: "/deals", key: "deals", icon: Handshake },
