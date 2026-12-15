@@ -2,7 +2,8 @@ import { date, integer, jsonb, numeric, pgTable, text, timestamp, uuid } from "d
 import { contactStatus, dealStage, orgStage } from "./enums";
 import { users } from "./users";
 
-/** Mirror of migrations/1766000000001_crm-core.ts (organizations, contacts, deals). */
+/** Mirror of migrations/1766000000001_crm-core.ts (organizations, contacts, deals)
+ *  + 1766000000003_crm-external-ids.ts (external_source / external_id on all three). */
 
 export type Address = { street?: string; city?: string; region?: string; postal?: string; country?: string };
 
@@ -23,6 +24,9 @@ export const organizations = pgTable("organizations", {
   source: text("source"),
   tags: text("tags").array().notNull().default([]),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  /** System the record was synced from ("apollo"…) and its id there; unique together. */
+  externalSource: text("external_source"),
+  externalId: text("external_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -44,6 +48,9 @@ export const contacts = pgTable("contacts", {
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   lastMetAt: timestamp("last_met_at", { withTimezone: true }),
   nextMeetingAt: timestamp("next_meeting_at", { withTimezone: true }),
+  /** System the record was synced from ("apollo"…) and its id there; unique together. */
+  externalSource: text("external_source"),
+  externalId: text("external_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -63,6 +70,9 @@ export const deals = pgTable("deals", {
   description: text("description"),
   tags: text("tags").array().notNull().default([]),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+  /** System the record was synced from ("apollo"…) and its id there; unique together. */
+  externalSource: text("external_source"),
+  externalId: text("external_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

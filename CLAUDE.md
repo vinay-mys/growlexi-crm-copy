@@ -163,6 +163,25 @@ resolved or dismissed. Each new item emits `crm.action_item.created`.
 Meerkats `chat/ask` and stores the answer on the item. Pages: `/outbound`,
 `/action-centre`. Demo data for LOCAL dev: `npm run db:seed:outbound`.
 
+## Surface 6 — CRM sync: organizations, contacts, deals (`src/server/services/crm-sync.service.ts`)
+
+A Meerkats flow per source system (Apollo first) pushes CRM records with a
+`crm_live_` key (scope `write`). Every body is `{ source, <records>: [...] }`;
+`source` ("apollo") plus each record's `externalId` is its link back
+(`external_source` / `external_id` columns, unique together).
+
+| Endpoint | Max rows | Matches on | On a match |
+|---|---|---|---|
+| `POST /api/v1/external/organizations` | 200 | externalId → domain | fill empty fields only |
+| `POST /api/v1/external/contacts` | 500 | externalId → email (or alias); needs one of them | fill empty fields only |
+| `POST /api/v1/external/deals` | 200 | externalId only (required) | name, stage, amount, currency, probability, close date follow the source; links/notes fill-only |
+
+- References: `organization: {externalId?, domain?, name?}`, `primaryContact: {externalId?, email?}`;
+  `ownerEmail` maps to an active CRM user (unknown → unowned). A CRM edit always wins on organizations and contacts.
+- Rows are upserted one by one: the response is `{created, updated, unchanged, failed, results[]}`
+  and a bad row never sinks the batch. New records emit the usual `crm.*.created`
+  events; a stage change emits `crm.deal.stage_changed` (a lost deal with no reason gets "Marked lost in <source>").
+
 ## Required admin settings (DB-stored, editable in-app, env fallback)
 
 | Setting | Where | Used by |

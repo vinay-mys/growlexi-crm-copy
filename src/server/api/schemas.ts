@@ -333,3 +333,100 @@ export const ActionListQuery = OutboundQuery.pick({ client: true, platform: true
 
 export const ActionUpdate = z.object({ status: z.enum(["open", "resolved", "dismissed"]) });
 export const ActionInvestigate = z.object({ question: z.string().trim().max(2000).optional(), model: z.string().max(120).optional() });
+
+// ── CRM sync (Meerkats flow → CRM: organizations, contacts, deals) ──────────
+/** The system a record was synced from ("apollo", "hubspot", …) — part of its external key. */
+const syncSource = z.string().trim().toLowerCase().min(1).max(40);
+const externalId = z.string().trim().min(1).max(200);
+const syncText = (max: number) => z.string().trim().max(max).optional().nullable().or(z.literal("").transform(() => undefined));
+/** Maps a sync owner to a CRM user by email; unknown emails leave the record unowned. */
+const ownerEmail = z.string().trim().toLowerCase().email().max(320).optional().nullable();
+
+/** Points at an organization already in the CRM (or earlier in the same push). */
+const OrgRef = z.object({ externalId: externalId.optional(), domain: syncText(200), name: syncText(200) });
+/** Points at a contact already in the CRM (or earlier in the same push). */
+const ContactRef = z.object({ externalId: externalId.optional(), email: z.string().trim().toLowerCase().email().max(320).optional() });
+
+/**
+ * Match order: (source, externalId) → domain → create. On a match only EMPTY
+ * fields are filled, so edits made in the CRM always win.
+ */
+export const ExternalOrganizationsPush = z.object({
+  source: syncSource,
+  organizations: z
+    .array(
+      z.object({
+        externalId: externalId.optional(),
+        name: z.string().trim().min(1).max(200),
+        domain: syncText(200),
+        website: syncText(500),
+        industry: syncText(200),
+        employeeRange: syncText(40),
+        annualRevenue: z.coerce.number().min(0).optional().nullable(),
+        linkedinUrl: syncText(500),
+        phone: syncText(60),
+        address,
+        description: syncText(2000),
+        tags: tags.optional(),
+        ownerEmail,
+      }),
+    )
+    .min(1)
+    .max(200),
+});
+
+/**
+ * Match order: (source, externalId) → email (primary or alias) → create.
+ * On a match only EMPTY fields are filled. The organization comes from
+ * `organization`, else from the email's company domain.
+ */
+export const ExternalContactsPush = z.object({
+  source: syncSource,
+  contacts: z
+    .array(
+      z.object({
+        externalId: externalId.optional(),
+        email: z.string().trim().toLowerCase().email().max(320).optional().or(z.literal("").transform(() => undefined)),
+        firstName: z.string().trim().max(100).optional(),
+        lastName: z.string().trim().max(100).optional(),
+        title: syncText(200),
+        phone: syncText(60),
+        linkedinUrl: syncText(500),
+        status: z.enum(CONTACT_STATUSES).optional(),
+        organization: OrgRef.optional(),
+        tags: tags.optional(),
+        ownerEmail,
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
+/**
+ * Deals match on (source, externalId) only. The source system owns a synced
+ * deal's name, stage, amount and close date: they are updated on every push
+ * (a stage change emits crm.deal.stage_changed); other fields are fill-only.
+ */
+export const ExternalDealsPush = z.object({
+  source: syncSource,
+  deals: z
+    .array(
+      z.object({
+        externalId,
+        name: z.string().trim().min(1).max(200),
+        stage: z.enum(DEAL_STAGES).optional(),
+        amount: z.coerce.number().min(0).optional().nullable(),
+        currency: z.string().trim().length(3).optional(),
+        probability: z.coerce.number().int().min(0).max(100).optional().nullable(),
+        expectedCloseDate: z.iso.date().optional().nullable(),
+        lostReason: syncText(500),
+        description: syncText(2000),
+        organization: OrgRef.optional(),
+        primaryContact: ContactRef.optional(),
+        tags: tags.optional(),
+        ownerEmail,
+      }),
+    )
+    .min(1)
+    .max(200),
+});
