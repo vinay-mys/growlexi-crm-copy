@@ -183,6 +183,7 @@
     },
     "dashboard": {
       "greeting": "Hello {name}",
+      "subtitle": "The agency at a glance: every client's outbound across Instantly, EmailBison, Master Inbox and Apollo.",
       "pipeline": "Open pipeline",
       "openDeals": "{count, plural, one {# open deal} other {# open deals}}",
       "weighted": "Weighted forecast",
@@ -195,6 +196,7 @@
       "noUpcoming": "No meetings on the calendar.",
       "recent": "Recent meetings",
       "noRecent": "No meetings synced yet. Connect Fathom in Connectors.",
+      "crmTitle": "CRM",
       "outbound": {
         "title": "Outbound",
         "source": "All time from Meerkats (replies as logged in Master Inbox) · {when}",
@@ -210,22 +212,53 @@
         "oppsCaption": "{count, plural, one {# opportunity} other {# opportunities}} in Instantly · not in Open pipeline",
         "leads": "Leads contacted",
         "bounces": "{n} bounced",
-        "apollo": "Apollo contacts",
-        "apolloCaption": "{accounts} accounts",
-        "activities": "Apollo activities",
-        "activitiesCaption": "Emails, calls and tasks logged",
         "mailboxes": "Active mailboxes",
         "mailboxesCaption": "Instantly {instantly} of {total} · EmailBison {emailbison}"
       },
       "funnel": {
         "title": "Outbound funnel",
-        "help": "No deals in the CRM yet, so this shows Meerkats' outbound funnel instead.",
+        "help": "From leads contacted to opportunities, all time.",
         "leads": "Leads contacted",
         "sent": "Emails sent",
         "replies": "Replies",
         "positive": "Positive replies",
         "opps": "Opportunities",
         "ofPrev": "{rate} of previous"
+      },
+      "attention": {
+        "title": "Needs attention",
+        "help": "Open items in the Action Centre, found on every sync.",
+        "none": "Nothing open. Every positive reply has been answered.",
+        "open": "Open the Action Centre"
+      },
+      "top": {
+        "title": "Top campaigns",
+        "help": "By positive replies, all time.",
+        "campaign": "Campaign",
+        "positive": "Positive",
+        "rate": "Reply rate",
+        "empty": "No campaign results yet.",
+        "byPositive": "All campaigns by positive replies",
+        "byRate": "By reply rate"
+      },
+      "deliverability": {
+        "title": "Deliverability",
+        "help": "Bounce rate by sender, all time. Under 2% is healthy.",
+        "ofSent": "{bounces} of {sent}",
+        "mailboxes": "Instantly mailboxes: {active} of {total} active · EmailBison: {connected} of {emailbison} connected",
+        "worst": "Highest bounce rate",
+        "worstHelp": "Campaigns with at least {min} sent",
+        "none": "No bounce data yet."
+      },
+      "prospecting": {
+        "title": "Prospecting",
+        "help": "List building and calling in Apollo, all time.",
+        "contacts": "Contacts added",
+        "accounts": "{n} accounts",
+        "calls": "Calls logged",
+        "callsBy": "{owner}: {n}",
+        "emailReplies": "Apollo email replies",
+        "emailCaption": "{rate} of {delivered} delivered"
       }
     },
     "org": {
@@ -655,6 +688,7 @@
     "title": "Outbound overview",
     "subtitle": "Every client's campaigns across sending platforms, {from} to {to}.",
     "subtitleAll": "Every client's campaigns across sending platforms, all time.",
+    "sortRateHelp": "Ranks campaigns with at least 1,000 delivered",
     "pull": {
       "button": "Sync from Meerkats",
       "running": "Syncing…",

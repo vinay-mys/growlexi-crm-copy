@@ -99,7 +99,14 @@ Two redirect modes per platform: *managed* (Meerkats' callback, bounces back wit
 which forwards `{state, code}` server-side). Treat `state` as opaque: it is
 Meerkats-HMAC-signed, single-use, 10-min TTL and project-bound.
 
-## Surface 2 — Marts & metrics (`src/server/otter/metrics.ts`, `/analytics`)
+## Surface 2 — Marts & metrics (`src/server/otter/metrics.ts`, `/dashboard`)
+
+The dashboard (`src/server/services/meerkats-summary.service.ts`) shows the agency view from
+these aggregates: outbound totals and funnel, open Action Centre items by kind, top campaigns,
+deliverability (bounce rate per sender, worst campaigns with 5,000+ sent, mailboxes) and Apollo
+prospecting. The old `/analytics` metrics explorer was removed and redirects to `/dashboard`.
+EmailBison per-step stats and Master Inbox pipeline value come back empty for this project, so
+neither is shown.
 
 - `GET /metrics/catalog`, `POST /metrics/query` `{ metrics[], groupBy?, orderBy?, limit?, dateRange? }`
 - Presets: `GET /metrics/revenue-by-channel`, `/metrics/revenue-by-month`, `/metrics/recommendations`

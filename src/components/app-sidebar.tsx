@@ -9,7 +9,6 @@ import {
   BellRing,
   Building2,
   CalendarDays,
-  ChartColumn,
   Handshake,
   LayoutDashboard,
   ListTodo,
@@ -49,7 +48,6 @@ const SECTIONS = [
       { href: "/meetings", key: "meetings", icon: CalendarDays },
       { href: "/tasks", key: "tasks", icon: ListTodo },
       { href: "/chat", key: "chat", icon: MessageSquare },
-      { href: "/analytics", key: "analytics", icon: ChartColumn },
     ],
   },
   {

@@ -248,6 +248,8 @@ const email = z.string().trim().toLowerCase().email().max(320);
 
 /** "all" = lifetime: the Meerkats pull's campaign totals, or every pushed day. */
 export const OUTBOUND_RANGES = ["all", "7d", "30d", "90d", "custom"] as const;
+export const OUTBOUND_SORTS = ["delivered", "replies", "positive", "rate"] as const;
+
 export const OutboundQuery = z.object({
   range: z.enum(OUTBOUND_RANGES).default("all"),
   from: isoDay.optional(),
@@ -255,6 +257,8 @@ export const OutboundQuery = z.object({
   /** organization id, or "unassigned" for campaigns with no client yet */
   client: z.string().trim().max(64).optional().or(z.literal("").transform(() => undefined)),
   platform: platform.optional().or(z.literal("").transform(() => undefined)),
+  /** Campaign table order; "rate" ranks reply rate among campaigns with real volume. */
+  sort: z.enum(OUTBOUND_SORTS).default("delivered"),
 });
 
 /** Meerkats flow → CRM: campaigns (+ optional client hint and daily stats). */

@@ -24,6 +24,22 @@ async function totals(metrics: string[], dateRange?: string): Promise<Totals | n
   }
 }
 
+type Row = Record<string, string | number | null>;
+
+/** Grouped rows (e.g. per campaign); [] when the query fails. */
+async function grouped(metrics: string[], groupBy: string[], orderBy: string[], limit: number): Promise<Row[]> {
+  try {
+    const res = (await otterMetrics.query({ metrics, groupBy, orderBy, limit })) as { rows?: Row[] };
+    return res.rows ?? [];
+  } catch (err) {
+    console.warn("[meerkats-summary]", metrics[0], err instanceof Error ? err.message : err);
+    return [];
+  }
+}
+
+/** Campaigns below this many sends are too small for a bounce rate to mean much. */
+const BOUNCE_MIN_SENT = 5000;
+
 const n = (v: number | null | undefined) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 export type MeerkatsSummary = {
@@ -35,13 +51,28 @@ export type MeerkatsSummary = {
   last7: { instantlySent: number } | null;
   prospecting: { apolloContacts: number; apolloAccounts: number; apolloActivities: number } | null;
   mailboxes: { active: number; total: number; instantlyActive: number; emailbisonConnected: number } | null;
+  /** Bounces per sender; worst = highest bounce rate among campaigns with real volume. */
+  deliverability: {
+    platforms: Array<{ platform: "instantly" | "emailbison" | "apollo"; sent: number; bounces: number }>;
+    worst: Array<{ platform: "instantly" | "emailbison"; name: string; sent: number; bounces: number }>;
+    mailboxes: { instantlyActive: number; instantlyTotal: number; emailbisonConnected: number; emailbisonTotal: number };
+  } | null;
+  /** Apollo: calls (by rep) and sequence emails. */
+  apollo: {
+    calls: number;
+    callsByOwner: Array<{ owner: string; calls: number }>;
+    emails: { delivered: number; replied: number; bounced: number };
+  } | null;
 };
 
 let cache: { at: number; value: MeerkatsSummary } | null = null;
 
 async function load(): Promise<MeerkatsSummary> {
-  const [instDaily, instCamp, instLeads, eb, mi, mi7, inst7, apolloContacts, apolloAccounts, apolloAct, instBox, ebBox] =
-    await Promise.all([
+  const [
+    [instDaily, instCamp, instLeads, eb, mi, mi7, inst7, apolloContacts, apolloAccounts, apolloAct, instBox, ebBox, apolloMail],
+    [instByCampaign, ebByCampaign, callsByOwner],
+  ] = await Promise.all([
+    Promise.all([
       totals(["instantly_emails_sent", "instantly_new_leads_contacted", "instantly_opportunities"]),
       totals(["instantly_bounces"]),
       totals(["instantly_opportunity_value"]),
@@ -53,8 +84,32 @@ async function load(): Promise<MeerkatsSummary> {
       totals(["apollo_new_accounts"]),
       totals(["apollo_activities"]),
       totals(["instantly_mailboxes", "instantly_active_mailboxes"]),
-      totals(["emailbison_connected_mailboxes"]),
-    ]);
+      totals(["emailbison_connected_mailboxes", "emailbison_mailboxes"]),
+      totals(["apollo_emails_delivered", "apollo_emails_replied", "apollo_emails_bounced"]),
+    ]),
+    Promise.all([
+      grouped(["instantly_campaign_lifetime_sent", "instantly_bounces"], ["campaign_name"], ["-instantly_campaign_lifetime_sent"], 500),
+      grouped(["emailbison_emails_sent", "emailbison_bounces"], ["campaign_name"], ["-emailbison_emails_sent"], 500),
+      grouped(["apollo_activities"], ["owner_name", "activity_kind"], ["-apollo_activities"], 20),
+    ]),
+  ]);
+
+  const campaigns = [
+    ...instByCampaign.map((r) => ({
+      platform: "instantly" as const,
+      name: String(r.campaign_name ?? ""),
+      sent: n(r.instantly_campaign_lifetime_sent as number),
+      bounces: n(r.instantly_bounces as number),
+    })),
+    ...ebByCampaign.map((r) => ({
+      platform: "emailbison" as const,
+      name: String(r.campaign_name ?? ""),
+      sent: n(r.emailbison_emails_sent as number),
+      bounces: n(r.emailbison_bounces as number),
+    })),
+  ].filter((c) => c.name);
+  const sum = (p: string, k: "sent" | "bounces") => campaigns.filter((c) => c.platform === p).reduce((a, c) => a + c[k], 0);
+  const calls = callsByOwner.filter((r) => r.activity_kind === "call" && r.owner_name);
 
   const instSent = n(instDaily?.instantly_emails_sent);
   const ebSent = n(eb?.emailbison_emails_sent);
@@ -89,11 +144,47 @@ async function load(): Promise<MeerkatsSummary> {
             apolloActivities: n(apolloAct?.apollo_activities),
           }
         : null,
+    deliverability:
+      campaigns.length || apolloMail
+        ? {
+            platforms: [
+              { platform: "instantly" as const, sent: sum("instantly", "sent"), bounces: sum("instantly", "bounces") },
+              { platform: "emailbison" as const, sent: sum("emailbison", "sent"), bounces: sum("emailbison", "bounces") },
+              {
+                platform: "apollo" as const,
+                sent: n(apolloMail?.apollo_emails_delivered) + n(apolloMail?.apollo_emails_bounced),
+                bounces: n(apolloMail?.apollo_emails_bounced),
+              },
+            ].filter((p) => p.sent > 0),
+            worst: campaigns
+              .filter((c) => c.sent >= BOUNCE_MIN_SENT)
+              .sort((a, b) => b.bounces / b.sent - a.bounces / a.sent)
+              .slice(0, 5),
+            mailboxes: {
+              instantlyActive: n(instBox?.instantly_active_mailboxes),
+              instantlyTotal: n(instBox?.instantly_mailboxes),
+              emailbisonConnected: n(ebBox?.emailbison_connected_mailboxes),
+              emailbisonTotal: n(ebBox?.emailbison_mailboxes),
+            },
+          }
+        : null,
+    apollo:
+      apolloMail || calls.length
+        ? {
+            calls: calls.reduce((a, r) => a + n(r.apollo_activities as number), 0),
+            callsByOwner: calls.slice(0, 3).map((r) => ({ owner: String(r.owner_name), calls: n(r.apollo_activities as number) })),
+            emails: {
+              delivered: n(apolloMail?.apollo_emails_delivered),
+              replied: n(apolloMail?.apollo_emails_replied),
+              bounced: n(apolloMail?.apollo_emails_bounced),
+            },
+          }
+        : null,
     mailboxes:
       instBox || ebBox
         ? {
             active: n(instBox?.instantly_active_mailboxes) + n(ebBox?.emailbison_connected_mailboxes),
-            total: n(instBox?.instantly_mailboxes) + n(ebBox?.emailbison_connected_mailboxes),
+            total: n(instBox?.instantly_mailboxes) + n(ebBox?.emailbison_mailboxes ?? ebBox?.emailbison_connected_mailboxes),
             instantlyActive: n(instBox?.instantly_active_mailboxes),
             emailbisonConnected: n(ebBox?.emailbison_connected_mailboxes),
           }

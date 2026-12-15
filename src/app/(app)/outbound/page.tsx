@@ -2,7 +2,7 @@ import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { ArrowRight } from "lucide-react";
 import { getServerPrincipal } from "@/server/auth/session";
-import { OutboundQuery } from "@/server/api/schemas";
+import { OUTBOUND_SORTS, OutboundQuery } from "@/server/api/schemas";
 import { outboundService } from "@/server/services/outbound.service";
 import { organizationService } from "@/server/services/organization.service";
 import { meerkatsPullService } from "@/server/services/meerkats-pull.service";
@@ -31,6 +31,27 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
   const n = (v: number) => format.number(v);
   const pct = (num: number, den: number) => (den ? format.number(num / den, { style: "percent", maximumFractionDigits: num / den < 0.01 ? 2 : 1 }) : "—");
   const d = (s: string) => format.dateTime(new Date(`${s}T00:00:00`), { day: "numeric", month: "short", year: "numeric" });
+  // Sortable column headers keep the current filters.
+  const sortHeader = (key: (typeof OUTBOUND_SORTS)[number], label: string) => {
+    const params = Object.fromEntries(
+      Object.entries({ range: q.range, from: q.from, to: q.to, client: q.client, platform: q.platform, sort: key === "delivered" ? undefined : key }).filter(
+        ([, v]) => v,
+      ),
+    ) as Record<string, string>;
+    const active = q.sort === key;
+    return (
+      <TableHead className="text-right" aria-sort={active ? "descending" : undefined}>
+        <Link
+          href={`/outbound?${new URLSearchParams(params)}`}
+          className={`inline-flex items-center gap-1 hover:underline ${active ? "text-ink" : ""}`}
+          title={key === "rate" ? t("sortRateHelp") : undefined}
+        >
+          {label}
+          {active && <span aria-hidden>↓</span>}
+        </Link>
+      </TableHead>
+    );
+  };
   const actionHref = `/action-centre?${new URLSearchParams(Object.fromEntries(Object.entries({ client: q.client, platform: q.platform }).filter(([, v]) => v)) as Record<string, string>)}`;
 
   return (
@@ -125,10 +146,10 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
                 <TableHead>{t("col.client")}</TableHead>
                 <TableHead>{t("col.campaign")}</TableHead>
                 <TableHead>{t("col.platform")}</TableHead>
-                <TableHead className="text-right">{t("col.delivered")}</TableHead>
-                <TableHead className="text-right">{t("col.replies")}</TableHead>
-                <TableHead className="text-right">{t("col.positive")}</TableHead>
-                <TableHead className="text-right">{t("col.replyRate")}</TableHead>
+                {sortHeader("delivered", t("col.delivered"))}
+                {sortHeader("replies", t("col.replies"))}
+                {sortHeader("positive", t("col.positive"))}
+                {sortHeader("rate", t("col.replyRate"))}
                 <TableHead className="text-right">{t("col.actions")}</TableHead>
               </TableRow>
             </TableHeader>

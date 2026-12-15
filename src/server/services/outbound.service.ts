@@ -34,6 +34,15 @@ const DECLINE_MIN_DELIVERED = 100; // per 7-day window, both windows
 const DECLINE_RATIO = 0.6; // flag when this week's reply rate ≤ 60% of last week's
 const POSITIVE_SENTIMENTS = new Set(["positive", "interested", "meeting_request", "meeting_booked", "referral"]);
 
+/** Reply rate is only ranked for campaigns with at least this many delivered. */
+const RATE_MIN_DELIVERED = 1000;
+const CAMPAIGN_ORDER = {
+  delivered: sql.raw("x.delivered desc"),
+  replies: sql.raw("x.replies desc, x.delivered desc"),
+  positive: sql.raw("x.positive desc, x.replies desc"),
+  rate: sql.raw(`(case when x.delivered >= ${RATE_MIN_DELIVERED} then x.replies::float / x.delivered else -1 end) desc, x.replies desc`),
+} as const;
+
 type Range = { from: string; to: string };
 type Filters = { client?: string; platform?: string };
 
@@ -116,6 +125,7 @@ export const outboundService = {
     const positive = metric("positive_replies", "positive_replies");
     const [campaigns, [awaiting]] = await Promise.all([
       rows<CampaignRow>(sql`
+        select * from (
         select c.id, c.name, c.platform, c.status, c.client_id, o.name as client_name,
           (${delivered})::int as delivered,
           (${replies})::int as replies,
@@ -130,7 +140,8 @@ export const outboundService = {
         group by c.id, o.name, t.campaign_id, t.delivered, t.replies, t.positive_replies, w.campaign_id, w.replies, w.positive_replies
         having (${delivered}) + (${replies}) > 0
           or exists (select 1 from action_items a where a.campaign_id = c.id and a.status = 'open')
-        order by delivered desc, c.name
+        ) x
+        order by ${CAMPAIGN_ORDER[q.sort ?? "delivered"]}, x.name
         limit 500`),
       rows<{ n: number }>(sql`
         select count(*)::int as n from action_items a
@@ -195,6 +206,14 @@ export const outboundService = {
       }
     }
     return { range, totals: { ...totals, awaiting: awaiting?.n ?? 0 }, datedSent, campaigns, openActions: openActions?.n ?? 0 };
+  },
+
+  /** Open Action Centre items per kind (dashboard "Needs attention"). */
+  async openActionsByKind() {
+    const counts = await rows<{ kind: string; n: number }>(
+      sql`select kind::text as kind, count(*)::int as n from action_items where status = 'open' group by kind`,
+    );
+    return Object.fromEntries(counts.map((c) => [c.kind, c.n])) as Partial<Record<string, number>>;
   },
 
   /** Filter options: clients that own campaigns, and platforms seen. */
