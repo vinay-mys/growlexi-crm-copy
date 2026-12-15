@@ -33,7 +33,55 @@ function shape(v: unknown, depth = 0): unknown {
   return typeof v;
 }
 
+const APOLLO_PATHS = [
+  "/connectors/apollo",
+  "/connectors/apollo/resources",
+  "/connectors/apollo/resources/contacts",
+  "/connectors/apollo/records",
+  "/connectors/apollo/data",
+  "/connectors/apollo/tools",
+  "/connectors/apollo/mcp",
+];
+
 export const GET = createHandler({
+  auth: "session",
+  roles: ["admin"],
+  handler: async () => {
+    const out: unknown[] = [];
+    // The Apollo connector's non-secret descriptors (never `values`, which can hold credentials).
+    try {
+      const res = (await otterFetch("/connectors")) as { connectors?: Array<Record<string, unknown>> };
+      const a = res.connectors?.find((c) => c.platform === "apollo");
+      out.push({
+        apollo: a
+          ? {
+              connected: a.connected,
+              mode: a.mode,
+              has_pack: a.has_pack,
+              hasStaticResource: a.hasStaticResource,
+              resources: a.resources,
+              mcp_server_user: shape(a.mcp_server_user),
+              note: a.note,
+              metricCount: a.metricCount,
+              lastSyncAt: a.lastSyncAt,
+            }
+          : null,
+      });
+    } catch (err) {
+      out.push({ apollo: err instanceof Error ? err.message.slice(0, 200) : "error" });
+    }
+    for (const path of APOLLO_PATHS) {
+      try {
+        out.push({ path, ok: true, shape: shape(await otterFetch(path)) });
+      } catch (err) {
+        out.push({ path, ok: false, error: err instanceof Error ? err.message.slice(0, 160) : "error" });
+      }
+    }
+    return out;
+  },
+});
+
+const legacyProbe = createHandler({
   auth: "session",
   roles: ["admin"],
   handler: async () => {
@@ -49,3 +97,4 @@ export const GET = createHandler({
     return out;
   },
 });
+void legacyProbe;
