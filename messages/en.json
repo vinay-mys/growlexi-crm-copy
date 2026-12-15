@@ -192,8 +192,6 @@
       "noUpcoming": "No meetings on the calendar.",
       "recent": "Recent meetings",
       "noRecent": "No meetings synced yet. Connect Fathom in Connectors.",
-      "withOpps": "{deals, plural, one {# open deal} other {# open deals}} · {opps, plural, one {# Instantly opportunity} other {# Instantly opportunities}}",
-      "oppsNotWeighted": "Instantly opportunities have no stage, so they aren't weighted",
       "outbound": {
         "title": "Outbound",
         "source": "All time from Meerkats (replies as logged in Master Inbox) · {when}",
@@ -206,7 +204,7 @@
         "positive": "Positive replies",
         "positiveCaption": "{share} of replies · {n} in the last 7 days",
         "opps": "Opportunities",
-        "oppsCaption": "{count, plural, one {# in Instantly} other {# in Instantly}}",
+        "oppsCaption": "{count, plural, one {# opportunity} other {# opportunities}} in Instantly · not in Open pipeline",
         "leads": "Leads contacted",
         "bounces": "{n} bounced",
         "apollo": "Apollo contacts",

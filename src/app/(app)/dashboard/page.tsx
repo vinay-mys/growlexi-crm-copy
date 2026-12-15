@@ -57,13 +57,10 @@ export default async function DashboardPage() {
       <h1 className="font-serif text-h3 font-normal text-ink">{t("greeting", { name })}</h1>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <FieldCard
-          label={t("pipeline")}
-          caption={opps?.count ? t("withOpps", { deals: stats.openDeals, opps: opps.count }) : t("openDeals", { count: stats.openDeals })}
-        >
-          <span className="font-serif text-h4">{money(stats.pipeline + (opps?.value ?? 0))}</span>
+        <FieldCard label={t("pipeline")} caption={t("openDeals", { count: stats.openDeals })}>
+          <span className="font-serif text-h4">{money(stats.pipeline)}</span>
         </FieldCard>
-        <FieldCard label={t("weighted")} caption={opps?.count ? t("oppsNotWeighted") : undefined}>
+        <FieldCard label={t("weighted")}>
           <span className="font-serif text-h4">{money(weighted)}</span>
         </FieldCard>
         <FieldCard label={t("myTasks")} caption={stats.overdueTasks ? t("overdue", { count: stats.overdueTasks }) : undefined}>
