@@ -20,6 +20,10 @@ import { outboundService } from "./outbound.service";
  * can give:
  *   - organizations: company names from Apollo (contacts' organizations) and
  *     Master Inbox (prospects' companies). Name only; no domain or contacts.
+ *     Apollo is read in date slices (custom ranges) so no company is lost to
+ *     the 5,000-row cap, and each company's stage follows the most advanced
+ *     Apollo contact stage (Acquired → customer, Activated/Replied → engaged),
+ *     except where a person set the stage in the CRM.
  *   - outbound campaigns: lifetime sent / delivered / replies / positive per
  *     campaign for EmailBison and Instantly, plus Master Inbox's other senders.
  *     Each pull stores the totals and adds the change since the previous pull
@@ -61,6 +65,67 @@ async function queryBothEnds(metric: string, dim: string): Promise<{ rows: Row[]
   return { rows: [...seen.values()], truncated };
 }
 
+// ── Apollo companies and stages, in date slices ─────────────────────────────
+const APOLLO_FROM = "2000-01-01";
+const MAX_SLICE_QUERIES = 150;
+/** Apollo contact stage → CRM organization stage; anything else stays "prospect". */
+const APOLLO_STAGE: Record<string, "customer" | "engaged"> = {
+  acquired: "customer",
+  activated: "engaged",
+  replied: "engaged",
+  interested: "engaged",
+  "meeting booked": "engaged",
+};
+const STAGE_RANK = { prospect: 0, engaged: 1, customer: 2 } as const;
+
+const dayNum = (d: string) => Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / 86_400_000;
+const dayStr = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Apollo contacts by company and stage, complete: a range that fills the row
+ * cap is split in half until each slice fits (down to one day). `truncated`
+ * when a single day still fills it or the query budget runs out.
+ */
+async function apolloCompanyStages() {
+  const companies = new Map<string, { name: string; stages: Map<string, number> }>();
+  const stack: Array<[number, number]> = [[dayNum(APOLLO_FROM), dayNum(today())]];
+  let queries = 0;
+  let truncated = false;
+  while (stack.length) {
+    if (queries >= MAX_SLICE_QUERIES) {
+      truncated = true;
+      break;
+    }
+    const [from, to] = stack.pop()!;
+    queries++;
+    const res = (await otterMetrics.query({
+      metrics: ["apollo_new_contacts"],
+      groupBy: ["organization_name", "stage_name"],
+      orderBy: ["-apollo_new_contacts"],
+      startDate: dayStr(from),
+      endDate: dayStr(to),
+      limit: ROW_LIMIT,
+    })) as { rows?: Row[] };
+    const rows = res.rows ?? [];
+    if (rows.length >= ROW_LIMIT && from < to) {
+      const mid = Math.floor((from + to) / 2);
+      stack.push([from, mid], [mid + 1, to]);
+      continue;
+    }
+    if (rows.length >= ROW_LIMIT) truncated = true;
+    for (const r of rows) {
+      const name = text(r.organization_name).replace(/\s+/g, " ").slice(0, 200);
+      if (!usableCompany(name)) continue;
+      const key = name.toLowerCase();
+      const c = companies.get(key) ?? { name, stages: new Map<string, number>() };
+      const stage = text(r.stage_name).toLowerCase();
+      c.stages.set(stage, (c.stages.get(stage) ?? 0) + num(r.apollo_new_contacts));
+      companies.set(key, c);
+    }
+  }
+  return { companies, queries, truncated };
+}
+
 /** A company name worth a record: has a letter, isn't a placeholder. */
 function usableCompany(name: string) {
   return name.length >= 2 && /\p{L}/u.test(name) && !/^(n\/?a|none|null|unknown|-+)$/i.test(name);
@@ -68,11 +133,7 @@ function usableCompany(name: string) {
 
 // ── organizations ───────────────────────────────────────────────────────────
 async function pullOrganizations(): Promise<Part> {
-  const [apolloRes, masterinboxRes] = await Promise.all([
-    queryBothEnds("apollo_new_contacts", "organization_name"),
-    queryBothEnds("masterinbox_prospects_added", "company_name"),
-  ]);
-  const apollo = apolloRes.rows;
+  const [apolloRes, masterinboxRes] = await Promise.all([apolloCompanyStages(), queryBothEnds("masterinbox_prospects_added", "company_name")]);
   const masterinbox = masterinboxRes.rows;
 
   // lowercased name → first source that named it (Apollo first)
@@ -83,7 +144,7 @@ async function pullOrganizations(): Promise<Part> {
     const key = name.toLowerCase();
     if (!wanted.has(key)) wanted.set(key, { name, source });
   };
-  apollo.forEach((r) => add(r.organization_name, "apollo"));
+  apolloRes.companies.forEach((c) => add(c.name, "apollo"));
   masterinbox.forEach((r) => add(r.company_name, "masterinbox"));
 
   const existing = new Set(
@@ -101,13 +162,55 @@ async function pullOrganizations(): Promise<Part> {
     created += saved.length;
   }
 
+  const stages = await applyApolloStages(apolloRes.companies, apolloRes.truncated);
+
   return {
-    apolloRows: apollo.length,
+    apolloCompanies: apolloRes.companies.size,
+    apolloQueries: apolloRes.queries,
     masterinboxRows: masterinbox.length,
     truncated: apolloRes.truncated || masterinboxRes.truncated,
     companies: wanted.size,
     created,
     alreadyThere: wanted.size - fresh.length,
+    ...stages,
+  };
+}
+
+/**
+ * Each Apollo company's CRM stage = its most advanced contact stage. Only
+ * touches stages the pull set before or nobody has set (still the default
+ * "prospect"); a stage a person chose in the CRM is never overridden.
+ * Pulled changes emit no crm.organization.stage_changed events.
+ */
+async function applyApolloStages(companies: Map<string, { stages: Map<string, number> }>, truncated: boolean): Promise<Part> {
+  const targets: Array<{ k: string; stage: "customer" | "engaged" }> = [];
+  for (const [k, c] of companies) {
+    let best: "prospect" | "engaged" | "customer" = "prospect";
+    for (const s of c.stages.keys()) {
+      const mapped = APOLLO_STAGE[s];
+      if (mapped && STAGE_RANK[mapped] > STAGE_RANK[best]) best = mapped;
+    }
+    if (best !== "prospect") targets.push({ k, stage: best });
+  }
+  const set = await db.execute(sql`
+    update organizations o set stage = v.stage::org_stage, stage_source = 'apollo', updated_at = now()
+    from json_to_recordset(${JSON.stringify(targets)}::json) as v(k text, stage text)
+    where lower(o.name) = v.k
+      and (o.stage_source = 'apollo' or (o.stage_source is null and o.stage = 'prospect'))
+      and o.stage <> v.stage::org_stage`);
+  // A company whose contacts all fell back (e.g. no longer Activated) returns to prospect,
+  // but only when the read was complete.
+  const reset = truncated
+    ? { rowCount: 0 }
+    : await db.execute(sql`
+        update organizations o set stage = 'prospect', updated_at = now()
+        where o.stage_source = 'apollo' and o.stage <> 'prospect'
+          and lower(o.name) not in (select v.k from json_to_recordset(${JSON.stringify(targets)}::json) as v(k text))`);
+  return {
+    stageCustomer: targets.filter((t) => t.stage === "customer").length,
+    stageEngaged: targets.filter((t) => t.stage === "engaged").length,
+    stagesChanged: (set as { rowCount?: number }).rowCount ?? 0,
+    stagesReset: (reset as { rowCount?: number }).rowCount ?? 0,
   };
 }
 

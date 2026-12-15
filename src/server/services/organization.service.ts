@@ -72,6 +72,7 @@ export const organizationService = {
           address: input.address,
           description: input.description,
           stage: input.stage ?? "prospect",
+          stageSource: input.stage ? "crm" : null,
           source: input.source,
           tags: input.tags ?? [],
           ownerId: input.ownerId === undefined ? actorId(principal) : input.ownerId,
@@ -95,6 +96,7 @@ export const organizationService = {
     for (const k of ["name", "website", "industry", "employeeRange", "linkedinUrl", "phone", "address", "description", "stage", "source", "tags", "ownerId"] as const) {
       if (input[k] !== undefined) (patch as Record<string, unknown>)[k] = input[k];
     }
+    if (input.stage !== undefined) patch.stageSource = "crm"; // the Meerkats pull never overrides it now
     if (input.annualRevenue !== undefined) patch.annualRevenue = String(input.annualRevenue);
     if (input.domain !== undefined || input.website !== undefined) {
       const d = cleanDomain({ domain: input.domain ?? before.domain, website: input.website ?? before.website });

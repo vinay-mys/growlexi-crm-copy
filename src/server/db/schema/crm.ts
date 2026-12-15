@@ -21,6 +21,8 @@ export const organizations = pgTable("organizations", {
   address: jsonb("address").$type<Address>(),
   description: text("description"),
   stage: orgStage("stage").notNull().default("prospect"),
+  /** Who set the stage: "apollo" (Meerkats pull) or "crm" (a person). A CRM edit wins. */
+  stageSource: text("stage_source"),
   source: text("source"),
   tags: text("tags").array().notNull().default([]),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),

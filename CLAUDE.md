@@ -202,6 +202,11 @@ so the pull uses `POST /metrics/query` with the project key and takes what total
 - **Organizations**: company names from Apollo (`apollo_new_contacts` by `organization_name`)
   and Master Inbox (`masterinbox_prospects_added` by `company_name`), deduped by lowercased
   name, skipping junk names. Name only: no domain, contacts or deals exist in the API.
+  Apollo is read in date slices (`startDate`/`endDate`, halved until each slice is under the
+  5,000-row cap) so every company comes through. Each company's **stage** follows its most
+  advanced Apollo contact stage (Acquired → customer; Activated, Replied → engaged; else
+  prospect). `organizations.stage_source` records who set it: the pull only changes stages it
+  set (`apollo`) or nobody set; a stage chosen in the CRM (`crm`) always wins.
 - **Outbound campaigns**: lifetime totals per campaign in `outbound_campaign_totals`.
   EmailBison: its own sent/bounces/replies/interested. Instantly: sent/bounces, with replies
   and positives from Master Inbox (`campaign_source = instantly`). Other Master Inbox senders
