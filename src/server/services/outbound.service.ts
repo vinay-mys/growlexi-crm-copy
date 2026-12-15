@@ -41,6 +41,7 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 
 export function resolveRange(q: z.infer<typeof OutboundQuery>): Range {
   const today = new Date();
+  if (q.range === "all") return { from: "1970-01-01", to: day(today) };
   if (q.range === "custom" && q.from && q.to) return q.from <= q.to ? { from: q.from, to: q.to } : { from: q.to, to: q.from };
   const days = q.range === "7d" ? 7 : q.range === "90d" ? 90 : 30;
   const from = new Date(today);
@@ -98,19 +99,30 @@ export const outboundService = {
   async overview(q: z.infer<typeof OutboundQuery>) {
     const range = resolveRange(q);
     const where = campaignFilter(q);
+    // All time: a pulled campaign's lifetime totals (they already include its
+    // daily changes); a pushed campaign's every day.
+    const all = q.range === "all";
+    const metric = (daily: string, total: string) =>
+      all
+        ? sql.raw(`case when t.campaign_id is not null then t.${total} else coalesce(sum(d.${daily}), 0) end`)
+        : sql.raw(`coalesce(sum(d.${daily}), 0)`);
+    const delivered = metric("delivered", "delivered");
+    const replies = metric("replies", "replies");
+    const positive = metric("positive_replies", "positive_replies");
     const [campaigns, [awaiting]] = await Promise.all([
       rows<CampaignRow>(sql`
         select c.id, c.name, c.platform, c.status, c.client_id, o.name as client_name,
-          coalesce(sum(d.delivered), 0)::int as delivered,
-          coalesce(sum(d.replies), 0)::int as replies,
-          coalesce(sum(d.positive_replies), 0)::int as positive,
+          (${delivered})::int as delivered,
+          (${replies})::int as replies,
+          (${positive})::int as positive,
           (select count(*)::int from action_items a where a.campaign_id = c.id and a.status = 'open') as open_actions
         from outbound_campaigns c
         left join organizations o on o.id = c.client_id
+        left join outbound_campaign_totals t on t.campaign_id = c.id
         left join outbound_campaign_daily d on d.campaign_id = c.id and d.day between ${range.from}::date and ${range.to}::date
         where ${where}
-        group by c.id, o.name
-        having coalesce(sum(d.delivered), 0) + coalesce(sum(d.replies), 0) > 0
+        group by c.id, o.name, t.campaign_id, t.delivered, t.replies, t.positive_replies
+        having (${delivered}) + (${replies}) > 0
           or exists (select 1 from action_items a where a.campaign_id = c.id and a.status = 'open')
         order by delivered desc, c.name
         limit 500`),

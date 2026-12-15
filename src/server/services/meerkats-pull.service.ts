@@ -1,0 +1,304 @@
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { db } from "@/server/db/client";
+import {
+  meerkatsPullRuns,
+  organizations,
+  outboundCampaignDaily,
+  outboundCampaigns,
+  outboundCampaignTotals,
+} from "@/server/db/schema";
+import { otterMetrics } from "@/server/otter/metrics";
+import { outboundService } from "./outbound.service";
+
+/**
+ * Meerkats → CRM pull, using only the project API key.
+ *
+ * Meerkats' public API has no record-level reads: the only data route is
+ * POST /metrics/query, which returns grouped totals. So this pulls what totals
+ * can give:
+ *   - organizations: company names from Apollo (contacts' organizations) and
+ *     Master Inbox (prospects' companies). Name only; no domain or contacts.
+ *   - outbound campaigns: lifetime sent / delivered / replies / positive per
+ *     campaign for EmailBison and Instantly, plus Master Inbox's other senders.
+ *     Each pull stores the totals and adds the change since the previous pull
+ *     to that day's outbound_campaign_daily row, so daily history builds up.
+ * Pulled records emit no crm.* events: they came from Meerkats, and a first
+ * pull creates thousands of them.
+ */
+
+const ROW_LIMIT = 10_000; // per metrics query; stats flag a result that hits it
+const SCHEDULE_MIN_GAP_MS = 60 * 60 * 1000; // a scheduled pull skips if one ran in the last hour
+const STALE_RUN_MS = 15 * 60 * 1000; // a "running" row older than this is treated as dead
+
+type Row = Record<string, string | number | null | undefined>;
+type Part = Record<string, number | boolean | string>;
+
+const num = (v: unknown) => {
+  const n = Number(v ?? 0);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+};
+const text = (v: unknown) => (typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim());
+const today = () => new Date().toISOString().slice(0, 10);
+const chunks = <T>(xs: T[], n = 500) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
+
+async function query(metrics: string[], groupBy: string[]): Promise<Row[]> {
+  const res = (await otterMetrics.query({ metrics, groupBy, limit: ROW_LIMIT })) as { rows?: Row[] };
+  return res.rows ?? [];
+}
+
+/** A company name worth a record: has a letter, isn't a placeholder. */
+function usableCompany(name: string) {
+  return name.length >= 2 && /\p{L}/u.test(name) && !/^(n\/?a|none|null|unknown|-+)$/i.test(name);
+}
+
+// ── organizations ───────────────────────────────────────────────────────────
+async function pullOrganizations(): Promise<Part> {
+  const [apollo, masterinbox] = await Promise.all([
+    query(["apollo_new_contacts"], ["organization_name"]),
+    query(["masterinbox_prospects_added"], ["company_name"]),
+  ]);
+
+  // lowercased name → first source that named it (Apollo first)
+  const wanted = new Map<string, { name: string; source: string }>();
+  const add = (raw: unknown, source: string) => {
+    const name = text(raw).replace(/\s+/g, " ").slice(0, 200);
+    if (!usableCompany(name)) return;
+    const key = name.toLowerCase();
+    if (!wanted.has(key)) wanted.set(key, { name, source });
+  };
+  apollo.forEach((r) => add(r.organization_name, "apollo"));
+  masterinbox.forEach((r) => add(r.company_name, "masterinbox"));
+
+  const existing = new Set(
+    (await db.select({ n: sql<string>`lower(${organizations.name})` }).from(organizations)).map((r) => r.n),
+  );
+  const fresh = [...wanted.entries()].filter(([key]) => !existing.has(key));
+
+  let created = 0;
+  for (const batch of chunks(fresh)) {
+    const saved = await db
+      .insert(organizations)
+      .values(batch.map(([key, o]) => ({ name: o.name, source: o.source, externalSource: o.source, externalId: key })))
+      .onConflictDoNothing()
+      .returning({ id: organizations.id });
+    created += saved.length;
+  }
+
+  return {
+    apolloRows: apollo.length,
+    masterinboxRows: masterinbox.length,
+    truncated: apollo.length >= ROW_LIMIT || masterinbox.length >= ROW_LIMIT,
+    companies: wanted.size,
+    created,
+    alreadyThere: wanted.size - fresh.length,
+  };
+}
+
+// ── outbound campaigns ──────────────────────────────────────────────────────
+type Totals = { sent: number; delivered: number; replies: number; positive: number };
+type Campaign = { platform: string; name: string; status: string | null; t: Totals };
+
+async function pullCampaigns(): Promise<Part> {
+  const [eb, inst, mi] = await Promise.all([
+    query(
+      ["emailbison_emails_sent", "emailbison_bounces", "emailbison_campaign_replies", "emailbison_interested_leads"],
+      ["campaign_name", "status"],
+    ),
+    query(["instantly_campaign_lifetime_sent", "instantly_bounces"], ["campaign_name", "status"]),
+    query(["masterinbox_replies_logged", "masterinbox_positive_replies"], ["campaign_name", "campaign_source"]),
+  ]);
+
+  const camps = new Map<string, Campaign>();
+  const get = (platform: string, rawName: unknown, status?: unknown) => {
+    const name = text(rawName).slice(0, 300);
+    if (!name) return null;
+    const key = `${platform}\u0000${name}`;
+    let c = camps.get(key);
+    if (!c) {
+      c = { platform, name, status: null, t: { sent: 0, delivered: 0, replies: 0, positive: 0 } };
+      camps.set(key, c);
+    }
+    if (status != null && text(status)) c.status = text(status);
+    return c;
+  };
+
+  // EmailBison: its own sent, bounces, replies and interested leads
+  for (const r of eb) {
+    const c = get("emailbison", r.campaign_name, r.status);
+    if (!c) continue;
+    const sent = num(r.emailbison_emails_sent);
+    c.t.sent += sent;
+    c.t.delivered += Math.max(sent - num(r.emailbison_bounces), 0);
+    c.t.replies += num(r.emailbison_campaign_replies);
+    c.t.positive += num(r.emailbison_interested_leads);
+  }
+  // Instantly: sent and bounces (it reports replies only as an account total)
+  for (const r of inst) {
+    const c = get("instantly", r.campaign_name, r.status);
+    if (!c) continue;
+    const sent = num(r.instantly_campaign_lifetime_sent);
+    c.t.sent += sent;
+    c.t.delivered += Math.max(sent - num(r.instantly_bounces), 0);
+  }
+  // Master Inbox: replies per campaign, labelled by the sender they came through.
+  // Instantly campaigns take their replies from here; EmailBison campaigns keep
+  // EmailBison's own unless EmailBison doesn't know the campaign; mailbox senders
+  // (google, outlook, custom) become Master Inbox campaigns.
+  const ebNames = new Set([...camps.values()].filter((c) => c.platform === "emailbison").map((c) => c.name));
+  for (const r of mi) {
+    const source = text(r.campaign_source).toLowerCase();
+    const name = text(r.campaign_name);
+    if (source === "emailbison" && ebNames.has(name)) continue;
+    const platform = source === "instantly" || source === "emailbison" ? source : "masterinbox";
+    const c = get(platform, name);
+    if (!c) continue;
+    c.t.replies += num(r.masterinbox_replies_logged);
+    c.t.positive += num(r.masterinbox_positive_replies);
+  }
+
+  const list = [...camps.values()];
+  const day = today();
+  let created = 0;
+  let changed = 0;
+
+  await db.transaction(async (tx) => {
+    const before = new Set(
+      (
+        await tx
+          .select({ platform: outboundCampaigns.platform, externalId: outboundCampaigns.externalId })
+          .from(outboundCampaigns)
+      ).map((c) => `${c.platform}\u0000${c.externalId}`),
+    );
+    const ids = new Map<string, string>();
+    for (const batch of chunks(list)) {
+      const saved = await tx
+        .insert(outboundCampaigns)
+        .values(batch.map((c) => ({ platform: c.platform, externalId: c.name, name: c.name, status: c.status })))
+        .onConflictDoUpdate({
+          target: [outboundCampaigns.platform, outboundCampaigns.externalId],
+          set: { status: sql`coalesce(excluded.status, ${outboundCampaigns.status})`, updatedAt: new Date() },
+        })
+        .returning({ id: outboundCampaigns.id, platform: outboundCampaigns.platform, externalId: outboundCampaigns.externalId });
+      saved.forEach((s) => ids.set(`${s.platform}\u0000${s.externalId}`, s.id));
+    }
+    created = list.filter((c) => !before.has(`${c.platform}\u0000${c.name}`)).length;
+
+    const prev = new Map<string, Totals>();
+    for (const batch of chunks([...ids.values()])) {
+      const rows = await tx.select().from(outboundCampaignTotals).where(inArray(outboundCampaignTotals.campaignId, batch));
+      rows.forEach((r) =>
+        prev.set(r.campaignId, { sent: r.sent, delivered: r.delivered, replies: r.replies, positive: r.positiveReplies }),
+      );
+    }
+
+    const totals: (typeof outboundCampaignTotals.$inferInsert)[] = [];
+    const daily: (typeof outboundCampaignDaily.$inferInsert)[] = [];
+    for (const c of list) {
+      const id = ids.get(`${c.platform}\u0000${c.name}`);
+      if (!id) continue;
+      totals.push({ campaignId: id, sent: c.t.sent, delivered: c.t.delivered, replies: c.t.replies, positiveReplies: c.t.positive, syncedAt: new Date() });
+      const p = prev.get(id);
+      if (!p) continue; // first sight is the baseline; history starts with the next pull
+      const d = {
+        sent: Math.max(c.t.sent - p.sent, 0),
+        delivered: Math.max(c.t.delivered - p.delivered, 0),
+        replies: Math.max(c.t.replies - p.replies, 0),
+        positive: Math.max(c.t.positive - p.positive, 0),
+      };
+      if (d.sent || d.delivered || d.replies || d.positive) {
+        changed++;
+        daily.push({ campaignId: id, day, sent: d.sent, delivered: d.delivered, replies: d.replies, positiveReplies: d.positive });
+      }
+    }
+
+    for (const batch of chunks(totals)) {
+      await tx
+        .insert(outboundCampaignTotals)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: outboundCampaignTotals.campaignId,
+          set: {
+            sent: sql`excluded.sent`,
+            delivered: sql`excluded.delivered`,
+            replies: sql`excluded.replies`,
+            positiveReplies: sql`excluded.positive_replies`,
+            syncedAt: sql`excluded.synced_at`,
+          },
+        });
+    }
+    for (const batch of chunks(daily)) {
+      await tx
+        .insert(outboundCampaignDaily)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: [outboundCampaignDaily.campaignId, outboundCampaignDaily.day],
+          set: {
+            sent: sql`${outboundCampaignDaily.sent} + excluded.sent`,
+            delivered: sql`${outboundCampaignDaily.delivered} + excluded.delivered`,
+            replies: sql`${outboundCampaignDaily.replies} + excluded.replies`,
+            positiveReplies: sql`${outboundCampaignDaily.positiveReplies} + excluded.positive_replies`,
+          },
+        });
+    }
+  });
+
+  const detected = await outboundService.detect();
+  return {
+    emailbisonRows: eb.length,
+    instantlyRows: inst.length,
+    masterinboxRows: mi.length,
+    truncated: [eb, inst, mi].some((r) => r.length >= ROW_LIMIT),
+    campaigns: list.length,
+    created,
+    changedSinceLastPull: changed,
+    newDeclineAlerts: detected.performanceDecline,
+  };
+}
+
+// ── runs ────────────────────────────────────────────────────────────────────
+export const meerkatsPullService = {
+  /** One pull. A scheduled pull skips when another ran in the last hour; any pull skips while one is running. */
+  async run(trigger: "schedule" | "manual") {
+    const now = Date.now();
+    const [busy] = await db
+      .select({ id: meerkatsPullRuns.id })
+      .from(meerkatsPullRuns)
+      .where(and(eq(meerkatsPullRuns.status, "running"), gt(meerkatsPullRuns.startedAt, new Date(now - STALE_RUN_MS))))
+      .limit(1);
+    if (busy) return { skipped: "a pull is already running", runId: busy.id };
+    if (trigger === "schedule") {
+      const [recent] = await db
+        .select({ id: meerkatsPullRuns.id })
+        .from(meerkatsPullRuns)
+        .where(and(eq(meerkatsPullRuns.status, "ok"), gt(meerkatsPullRuns.startedAt, new Date(now - SCHEDULE_MIN_GAP_MS))))
+        .limit(1);
+      if (recent) return { skipped: "pulled within the last hour", runId: recent.id };
+    }
+
+    const [run] = await db.insert(meerkatsPullRuns).values({ trigger }).returning({ id: meerkatsPullRuns.id });
+    const stats: Record<string, Part> = {};
+    const errors: string[] = [];
+    for (const [part, fn] of [
+      ["organizations", pullOrganizations],
+      ["campaigns", pullCampaigns],
+    ] as const) {
+      try {
+        stats[part] = await fn();
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        stats[part] = { error: message };
+        errors.push(`${part}: ${message}`);
+      }
+    }
+    const status = errors.length ? "failed" : "ok";
+    await db
+      .update(meerkatsPullRuns)
+      .set({ status, stats, error: errors.join("; ") || null, finishedAt: new Date() })
+      .where(eq(meerkatsPullRuns.id, run.id));
+    return { runId: run.id, status, stats, error: errors.join("; ") || null };
+  },
+
+  async recentRuns(limit = 10) {
+    return db.select().from(meerkatsPullRuns).orderBy(desc(meerkatsPullRuns.startedAt)).limit(limit);
+  },
+};

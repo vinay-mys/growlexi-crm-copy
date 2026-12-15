@@ -246,9 +246,10 @@ const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 const platform = z.string().trim().toLowerCase().min(1).max(40);
 const email = z.string().trim().toLowerCase().email().max(320);
 
-export const OUTBOUND_RANGES = ["7d", "30d", "90d", "custom"] as const;
+/** "all" = lifetime: the Meerkats pull's campaign totals, or every pushed day. */
+export const OUTBOUND_RANGES = ["all", "7d", "30d", "90d", "custom"] as const;
 export const OutboundQuery = z.object({
-  range: z.enum(OUTBOUND_RANGES).default("30d"),
+  range: z.enum(OUTBOUND_RANGES).default("all"),
   from: isoDay.optional(),
   to: isoDay.optional(),
   /** organization id, or "unassigned" for campaigns with no client yet */

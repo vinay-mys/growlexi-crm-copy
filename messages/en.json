@@ -616,7 +616,18 @@
   "outbound": {
     "title": "Outbound overview",
     "subtitle": "Every client's campaigns across sending platforms, {from} to {to}.",
+    "subtitleAll": "Every client's campaigns across sending platforms, all time.",
+    "pull": {
+      "button": "Sync from Meerkats",
+      "running": "Syncing…",
+      "last": "Last synced {when}",
+      "never": "Not synced from Meerkats yet",
+      "failed": "Last sync failed: {error}",
+      "done": "Synced: {campaigns} campaigns, {orgs} new organizations",
+      "skipped": "Skipped: {reason}"
+    },
     "range": {
+      "all": "All time",
       "7d": "Last 7 days",
       "30d": "Last 30 days",
       "90d": "Last 90 days",
@@ -651,7 +662,7 @@
       "actions": "Open items"
     },
     "emptyTitle": "No campaign activity yet",
-    "emptyDesc": "Campaigns appear once a Meerkats flow pushes SmartLead, Instantly, EmailBison, HeyReach or Master Inbox data to /api/v1/external/outbound/*. Connect the platforms under Connectors first.",
+    "emptyDesc": "Campaigns appear after a sync from Meerkats (the button above, or automatically every 6 hours) or when a Meerkats flow pushes data to /api/v1/external/outbound/*. Connect the platforms under Connectors first.",
     "noClient": "Assign client",
     "clientSaved": "Client updated"
   },

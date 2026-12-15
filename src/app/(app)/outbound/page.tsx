@@ -5,11 +5,12 @@ import { getServerPrincipal } from "@/server/auth/session";
 import { OutboundQuery } from "@/server/api/schemas";
 import { outboundService } from "@/server/services/outbound.service";
 import { organizationService } from "@/server/services/organization.service";
+import { meerkatsPullService } from "@/server/services/meerkats-pull.service";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { FieldCard } from "@/components/record/record-parts";
-import { CampaignClientSelect, OutboundFilters } from "@/components/outbound";
+import { CampaignClientSelect, MeerkatsPullButton, OutboundFilters } from "@/components/outbound";
 import { platformLabel } from "@/lib/platforms";
 
 export const dynamic = "force-dynamic";
@@ -19,12 +20,13 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
   const principal = await getServerPrincipal();
   const q = OutboundQuery.parse(await searchParams);
   const canAssign = principal.kind === "user" && (principal.user.role === "manager" || principal.user.role === "admin");
-  const [t, format, data, filters, orgs] = await Promise.all([
+  const [t, format, data, filters, orgs, [lastPull]] = await Promise.all([
     getTranslations("outbound"),
     getFormatter(),
     outboundService.overview(q),
     outboundService.filterOptions(),
     canAssign ? organizationService.options().then((os) => os.map((o) => ({ id: o.id, label: o.name }))) : Promise.resolve([]),
+    meerkatsPullService.recentRuns(1),
   ]);
   const n = (v: number) => format.number(v);
   const pct = (num: number, den: number) => (den ? format.number(num / den, { style: "percent", maximumFractionDigits: 1 }) : "—");
@@ -36,13 +38,23 @@ export default async function OutboundPage({ searchParams }: { searchParams: Pro
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-serif text-h3 font-normal text-ink">{t("title")}</h1>
-          <p className="text-body-sm text-ink-muted">{t("subtitle", { from: d(data.range.from), to: d(data.range.to) })}</p>
+          <p className="text-body-sm text-ink-muted">
+            {q.range === "all" ? t("subtitleAll") : t("subtitle", { from: d(data.range.from), to: d(data.range.to) })}
+          </p>
         </div>
-        <Button asChild variant={data.openActions ? "default" : "outline"}>
-          <Link href={actionHref}>
-            {t("actionLink", { count: data.openActions })} <ArrowRight className="size-4" />
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          {canAssign && (
+            <MeerkatsPullButton
+              lastAt={(lastPull?.finishedAt ?? lastPull?.startedAt)?.toISOString() ?? null}
+              lastError={lastPull?.status === "failed" ? lastPull.error : null}
+            />
+          )}
+          <Button asChild variant={data.openActions ? "default" : "outline"}>
+            <Link href={actionHref}>
+              {t("actionLink", { count: data.openActions })} <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <OutboundFilters clients={filters.clients} platforms={filters.platforms} withRange />

@@ -182,6 +182,24 @@ A Meerkats flow per source system (Apollo first) pushes CRM records with a
   and a bad row never sinks the batch. New records emit the usual `crm.*.created`
   events; a stage change emits `crm.deal.stage_changed` (a lost deal with no reason gets "Marked lost in <source>").
 
+## Surface 7 — Meerkats pull, key only (`src/server/services/meerkats-pull.service.ts`)
+
+Meerkats' public API has NO record-level reads (probed: only `/metrics/*` returns data),
+so the pull uses `POST /metrics/query` with the project key and takes what totals give:
+
+- **Organizations**: company names from Apollo (`apollo_new_contacts` by `organization_name`)
+  and Master Inbox (`masterinbox_prospects_added` by `company_name`), deduped by lowercased
+  name, skipping junk names. Name only: no domain, contacts or deals exist in the API.
+- **Outbound campaigns**: lifetime totals per campaign in `outbound_campaign_totals`.
+  EmailBison: its own sent/bounces/replies/interested. Instantly: sent/bounces, with replies
+  and positives from Master Inbox (`campaign_source = instantly`). Other Master Inbox senders
+  (google, outlook, custom) become `masterinbox` campaigns. Each pull adds the change since
+  the last one to that day's `outbound_campaign_daily`, so dated history builds up from the
+  second pull. The Outbound overview's default **All time** range reads the totals.
+- Runs: one minute after start, then every 6h (skips if one ran in the last hour), and
+  **Sync from Meerkats** on `/outbound` (`POST /api/v1/admin/meerkats-pull`, manager/admin).
+  Each run is logged in `meerkats_pull_runs`. Pulled records emit no `crm.*` events.
+
 ## Required admin settings (DB-stored, editable in-app, env fallback)
 
 | Setting | Where | Used by |

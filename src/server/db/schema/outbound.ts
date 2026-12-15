@@ -3,7 +3,7 @@ import { actionKind, actionPriority, actionStatus } from "./enums";
 import { organizations } from "./crm";
 import { users } from "./users";
 
-/** Mirror of migrations/1766000000002_outbound.ts. */
+/** Mirror of migrations/1766000000002_outbound.ts and 1766000000004_meerkats-pull.ts. */
 
 export const outboundCampaigns = pgTable("outbound_campaigns", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -28,6 +28,27 @@ export const outboundCampaignDaily = pgTable(
   },
   (t) => [primaryKey({ columns: [t.campaignId, t.day] })],
 );
+
+/** Latest LIFETIME totals per campaign from the Meerkats pull; each pull adds the change to outbound_campaign_daily. */
+export const outboundCampaignTotals = pgTable("outbound_campaign_totals", {
+  campaignId: uuid("campaign_id").primaryKey().references(() => outboundCampaigns.id, { onDelete: "cascade" }),
+  sent: integer("sent").notNull().default(0),
+  delivered: integer("delivered").notNull().default(0),
+  replies: integer("replies").notNull().default(0),
+  positiveReplies: integer("positive_replies").notNull().default(0),
+  syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One row per Meerkats pull (schedule or manual), with its counts or error. */
+export const meerkatsPullRuns = pgTable("meerkats_pull_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  trigger: text("trigger").notNull(),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp("finished_at", { withTimezone: true }),
+  status: text("status").notNull().default("running"),
+  stats: jsonb("stats").$type<Record<string, unknown>>().notNull().default({}),
+  error: text("error"),
+});
 
 export const outboundReplies = pgTable("outbound_replies", {
   id: uuid("id").primaryKey().defaultRandom(),

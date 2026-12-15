@@ -31,7 +31,7 @@ export function OutboundFilters({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const range = params.get("range") ?? "30d";
+  const range = params.get("range") ?? "all";
   const [from, setFrom] = useState(params.get("from") ?? "");
   const [to, setTo] = useState(params.get("to") ?? "");
 
@@ -52,7 +52,7 @@ export function OutboundFilters({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {(["7d", "30d", "90d", "custom"] as const).map((r) => (
+            {(["all", "7d", "30d", "90d", "custom"] as const).map((r) => (
               <SelectItem key={r} value={r}>
                 {t(`range.${r}`)}
               </SelectItem>
@@ -201,6 +201,46 @@ export function InvestigationPanel({ id, initial }: { id: string; initial: Inves
           <Markdown>{result.answer}</Markdown>
         </div>
       )}
+    </div>
+  );
+}
+
+type PullResult = {
+  skipped?: string;
+  status?: string;
+  error?: string | null;
+  stats?: { organizations?: { created?: number }; campaigns?: { campaigns?: number } };
+};
+
+/** "Sync from Meerkats": pulls organizations + campaign totals now (managers and admins). */
+export function MeerkatsPullButton({ lastAt, lastError }: { lastAt: string | null; lastError: string | null }) {
+  const t = useTranslations("outbound.pull");
+  const format = useFormatter();
+  const { call, busy } = useApi();
+  return (
+    <div className="flex items-center gap-3">
+      <span className={`text-body-sm ${lastError ? "text-danger" : "text-ink-muted"}`}>
+        {lastError
+          ? t("failed", { error: lastError })
+          : lastAt
+            ? t("last", { when: format.relativeTime(new Date(lastAt)) })
+            : t("never")}
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={async () => {
+          const out = await call<PullResult>("/api/v1/admin/meerkats-pull", "POST");
+          if (!out) return;
+          if (out.skipped) toast.info(t("skipped", { reason: out.skipped }));
+          else if (out.status === "ok")
+            toast.success(t("done", { campaigns: out.stats?.campaigns?.campaigns ?? 0, orgs: out.stats?.organizations?.created ?? 0 }));
+          else toast.error(t("failed", { error: out.error ?? "unknown error" }));
+        }}
+      >
+        <RefreshCw className={`size-4 ${busy ? "animate-spin" : ""}`} /> {busy ? t("running") : t("button")}
+      </Button>
     </div>
   );
 }

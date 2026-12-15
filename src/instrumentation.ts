@@ -15,4 +15,17 @@ export async function register(): Promise<void> {
   }, 30_000);
   timer.unref?.();
   console.log("[outbox] background drainer started (30s)");
+
+  // Meerkats pull (organizations + campaign totals): a minute after start, then
+  // every 6h. A scheduled pull skips if one ran in the last hour, so restarts
+  // (Render free instances wake on traffic) don't pile up pulls.
+  const { meerkatsPullService } = await import("@/server/services/meerkats-pull.service");
+  const pull = () =>
+    void meerkatsPullService
+      .run("schedule")
+      .then((r) => console.log("[meerkats-pull]", "skipped" in r ? `skipped: ${r.skipped}` : `${r.status}${r.error ? ` (${r.error})` : ""}`))
+      .catch((e) => console.warn("[meerkats-pull] failed:", e instanceof Error ? e.message : e));
+  setTimeout(pull, 60_000).unref?.();
+  setInterval(pull, 6 * 60 * 60 * 1000).unref?.();
+  console.log("[meerkats-pull] scheduled (1 min after start, then every 6h)");
 }
