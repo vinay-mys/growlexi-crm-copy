@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeSic } from "@/server/services/sic";
 
 /** Query-string boolean: "true"/"1" → true, "false"/"0"/"" → false (z.coerce.boolean treats "false" as true). */
 const QueryBool = z.preprocess((v) => (typeof v === "string" ? ["true", "1", "yes"].includes(v.toLowerCase()) : v), z.boolean());
@@ -456,6 +457,9 @@ const MART_COLUMNS: Record<string, string> = {
   location: "location",
   industry: "companyIndustry",
   employee_count: "companyEmployees",
+  sic_code: "sicCode",
+  sic_codes: "sicCode",
+  organization_sic_codes: "sicCode",
   country: "country",
   channel: "channel",
   campaign_name: "campaignName",
@@ -474,6 +478,7 @@ function fromMartRows(input: unknown): unknown {
       const out: Record<string, unknown> = {};
       for (const [col, key] of Object.entries(MART_COLUMNS)) {
         const v = row[col];
+        if (v == null && out[key] != null) continue;
         out[key] = v === "" ? null : v;
       }
       if (out.sentVariant != null) out.sentVariant = String(out.sentVariant);
@@ -495,6 +500,7 @@ export const ReplyReviewsPush = z.preprocess(fromMartRows, z.object({
         companyName: optLong(300),
         location: optLong(300),
         companyIndustry: optLong(200),
+        sicCode: z.preprocess(normalizeSic, z.string().nullable()).optional(),
         companyEmployees: z.coerce.number().int().min(0).max(10_000_000).nullable().optional(),
         country: optLong(100),
         channel: optLong(40),

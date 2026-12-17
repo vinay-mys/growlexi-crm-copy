@@ -23,7 +23,7 @@ export default async function ReplyDetailPage({ params }: { params: Promise<{ id
   const prospect: Array<[string, string | number | null]> = [
     [t("rca.title"), r.jobTitle],
     [t("rca.company"), r.companyName],
-    [t("rca.industry"), r.companyIndustry],
+    [t("rca.industry"), r.companyIndustry ? (r.sicCode ? `${r.companyIndustry} · SIC ${r.sicCode}` : r.companyIndustry) : null],
     [t("rca.employees"), r.companyEmployees],
     [t("rca.location"), r.location || r.country],
     [t("rca.segment"), r.campaignName],

@@ -81,6 +81,7 @@ export const replyReviews = pgTable("reply_reviews", {
   companyName: text("company_name"),
   location: text("location"),
   companyIndustry: text("company_industry"),
+  sicCode: text("sic_code"),
   companyEmployees: integer("company_employees"),
   country: text("country"),
   channel: text("channel"),

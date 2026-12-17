@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import { sicIndustry } from "./sic";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { and, desc, eq, gte, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -139,6 +140,7 @@ type PushRow = {
   companyName?: string | null;
   location?: string | null;
   companyIndustry?: string | null;
+  sicCode?: string | null;
   companyEmployees?: number | null;
   country?: string | null;
   channel?: string | null;
@@ -197,7 +199,7 @@ async function reviewOne(anthropic: Anthropic, row: typeof replyReviews.$inferSe
 - Company: ${known(row.companyName)}
 - Location: ${known(row.location)}
 - Country: ${known(row.country)}
-- Industry: ${known(row.companyIndustry)}
+- Industry: ${known(row.companyIndustry)}${row.sicCode ? ` (from Apollo SIC ${row.sicCode})` : ""}
 - Employees: ${known(row.companyEmployees)}
 
 Outreach
@@ -320,7 +322,8 @@ export const replyReviewService = {
       jobTitle: blank(r.jobTitle),
       companyName: blank(r.companyName),
       location: blank(r.location),
-      companyIndustry: blank(r.companyIndustry),
+      companyIndustry: blank(r.companyIndustry) ?? sicIndustry(r.sicCode),
+      sicCode: r.sicCode ?? null,
       companyEmployees: r.companyEmployees ?? null,
       country: blank(r.country),
       channel: blank(r.channel),
@@ -348,6 +351,7 @@ export const replyReviewService = {
           companyName: sql`coalesce(excluded.company_name, ${replyReviews.companyName})`,
           location: sql`coalesce(excluded.location, ${replyReviews.location})`,
           companyIndustry: sql`coalesce(excluded.company_industry, ${replyReviews.companyIndustry})`,
+          sicCode: sql`coalesce(excluded.sic_code, ${replyReviews.sicCode})`,
           companyEmployees: sql`coalesce(excluded.company_employees, ${replyReviews.companyEmployees})`,
           country: sql`coalesce(excluded.country, ${replyReviews.country})`,
           updatedAt: sql`now()`,
