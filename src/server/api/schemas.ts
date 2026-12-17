@@ -441,7 +441,45 @@ const replyCategory = z.enum(["remove_me", "hostile", "not_interested", "wrong_p
 const optLong = (max: number) => z.string().max(max).nullable().optional();
 
 /** Meerkats flow → CRM: rows of fct_reply_sent_copy (one per prospect reply). */
-export const ReplyReviewsPush = z.object({
+/**
+ * Meerkats flows can only post the mart's rows as they come (snake_case
+ * columns of fct_reply_sent_copy, under `rows`), so that shape is mapped
+ * here. Rows with no message id, email or reply text are dropped.
+ */
+const MART_COLUMNS: Record<string, string> = {
+  message_id: "messageId",
+  received_at: "receivedAt",
+  contact_email: "contactEmail",
+  from_name: "contactName",
+  job_title: "jobTitle",
+  company_name: "companyName",
+  channel: "channel",
+  campaign_name: "campaignName",
+  sent_step_number: "sentStep",
+  sent_variant: "sentVariant",
+  sent_subject: "sentSubject",
+  sent_body: "sentBody",
+  reply_subject: "replySubject",
+  reply_body: "replyBody",
+};
+
+function fromMartRows(input: unknown): unknown {
+  if (!input || typeof input !== "object" || !Array.isArray((input as { rows?: unknown }).rows)) return input;
+  const replies = ((input as { rows: Record<string, unknown>[] }).rows)
+    .map((row) => {
+      const out: Record<string, unknown> = {};
+      for (const [col, key] of Object.entries(MART_COLUMNS)) {
+        const v = row[col];
+        out[key] = v === "" ? null : v;
+      }
+      if (out.sentVariant != null) out.sentVariant = String(out.sentVariant);
+      return out;
+    })
+    .filter((r) => r.messageId && r.contactEmail && typeof r.replyBody === "string" && r.replyBody.trim());
+  return { replies };
+}
+
+export const ReplyReviewsPush = z.preprocess(fromMartRows, z.object({
   replies: z
     .array(
       z.object({
@@ -463,7 +501,7 @@ export const ReplyReviewsPush = z.object({
     )
     .min(1)
     .max(500),
-});
+}));
 
 export const ReplyReviewListQuery = z.object({
   view: z.enum(["negative", "all", "unreviewed"]).default("negative"),
