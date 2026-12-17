@@ -5,63 +5,34 @@ import { Wordmark } from "@/components/brand/wordmark";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import {
-  BellRing,
-  Building2,
-  CalendarDays,
-  Handshake,
-  LayoutDashboard,
-  ListTodo,
-  LogOut,
-  MessageSquare,
-  Plug,
-  Radio,
-  Send,
-  Settings,
-  Users,
-  Workflow,
-  Menu,
-  Network,
-} from "lucide-react";
+import { ChartColumn, LogOut, Menu, MessageSquareWarning, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
 type SidebarUser = { name: string; email: string; role: string } | null;
 
-// Sidebar: at most 7 primary destinations; the rest sit under a
-// section label (caption, ink-muted).
+// Sidebar: this app does one job (negative replies and the copy behind them).
+// The older CRM pages still exist at their URLs but are not linked here.
 const SECTIONS = [
   {
-    key: "sectionOutbound",
+    key: "sectionReplies",
     items: [
-      { href: "/outbound", key: "outbound", icon: Send },
-      { href: "/action-centre", key: "actionCentre", icon: BellRing },
+      { href: "/replies", key: "replies", icon: MessageSquareWarning, exact: true },
+      { href: "/replies/patterns", key: "patterns", icon: ChartColumn, exact: false },
     ],
   },
   {
-    key: "sectionSales",
-    items: [
-      { href: "/dashboard", key: "dashboard", icon: LayoutDashboard },
-      { href: "/graph", key: "graph", icon: Network },
-      { href: "/organizations", key: "organizations", icon: Building2 },
-      { href: "/contacts", key: "contacts", icon: Users },
-      { href: "/deals", key: "deals", icon: Handshake },
-      { href: "/meetings", key: "meetings", icon: CalendarDays },
-      { href: "/tasks", key: "tasks", icon: ListTodo },
-      { href: "/chat", key: "chat", icon: MessageSquare },
-    ],
-  },
-  {
-    key: "sectionPlatform",
-    items: [
-      { href: "/automations", key: "automations", icon: Workflow },
-      { href: "/connectors", key: "connectors", icon: Plug },
-      { href: "/events", key: "events", icon: Radio },
-      { href: "/admin", key: "admin", icon: Settings },
-    ],
+    key: "sectionSettings",
+    items: [{ href: "/admin", key: "settings", icon: Settings, exact: false }],
   },
 ] as const;
+
+/** /replies is active for itself and reply detail pages, but not for /replies/patterns. */
+function isActive(pathname: string, href: string, exact: boolean) {
+  if (!exact) return pathname.startsWith(href);
+  return pathname === href || (pathname.startsWith(`${href}/`) && !pathname.startsWith(`${href}/patterns`));
+}
 
 /** Logo, navigation and account footer: the fixed sidebar on wide screens, the slide-out menu below that. */
 function SidebarBody({ user, onNavigate }: { user: SidebarUser; onNavigate?: () => void }) {
@@ -79,7 +50,7 @@ function SidebarBody({ user, onNavigate }: { user: SidebarUser; onNavigate?: () 
     <>
       <div className="flex h-16 shrink-0 items-center px-5">
         <Link
-          href="/outbound"
+          href="/replies"
           onClick={onNavigate}
           className="flex rounded-sm focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface-warm focus-visible:outline-none"
         >
@@ -91,8 +62,8 @@ function SidebarBody({ user, onNavigate }: { user: SidebarUser; onNavigate?: () 
         {SECTIONS.map((section) => (
           <div key={section.key} className="space-y-1">
             <p className="px-3 pb-1 text-caption text-ink-muted">{t(section.key)}</p>
-            {section.items.map(({ href, key, icon: Icon }) => {
-              const active = pathname.startsWith(href);
+            {section.items.map(({ href, key, icon: Icon, exact }) => {
+              const active = isActive(pathname, href, exact);
               return (
                 <Link
                   key={href}
@@ -170,7 +141,7 @@ export function AppTopBar({ user }: { user: SidebarUser }) {
           <SidebarBody user={user} onNavigate={() => setOpen(false)} />
         </SheetContent>
       </Sheet>
-      <Link href="/dashboard" className="flex rounded-sm px-1 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none">
+      <Link href="/replies" className="flex rounded-sm px-1 focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none">
         <Wordmark className="h-4" />
       </Link>
     </div>

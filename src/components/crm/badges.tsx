@@ -30,6 +30,15 @@ const TONE: Record<string, string> = {
   scheduled: "bg-navy-tint text-navy-ink",
   completed: "bg-success-tint text-success",
   cancelled: "bg-surface-sunken text-ink-muted",
+  // reply categories (GrowLexi's own, not Master Inbox labels)
+  remove_me: "bg-danger-tint text-danger",
+  hostile: "bg-burgundy-tint text-burgundy-ink",
+  not_interested: "bg-terracotta-tint text-terracotta-ink",
+  wrong_person: "bg-olive-tint text-olive-ink",
+  not_now: "bg-navy-tint text-navy-ink",
+  positive: "bg-success-tint text-success",
+  auto_reply: "bg-surface-sunken text-ink-muted",
+  other: "bg-surface-sunken text-ink",
 };
 
 export function Pill({ value, label, className }: { value: string; label: string; className?: string }) {

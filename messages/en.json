@@ -1,7 +1,7 @@
 {
   "nav": {
     "appName": "GrowLexi CRM",
-    "tagline": "Clients, campaigns and pipeline",
+    "tagline": "Negative replies and the copy behind them",
     "dashboard": "Dashboard",
     "organizations": "Organizations",
     "contacts": "Contacts",
@@ -21,7 +21,12 @@
     "sectionOutbound": "Outbound",
     "outbound": "Overview",
     "actionCentre": "Action Centre",
-    "graph": "Graph view"
+    "graph": "Graph view",
+    "sectionReplies": "Reply review",
+    "replies": "Negative replies",
+    "patterns": "Copy patterns",
+    "sectionSettings": "Setup",
+    "settings": "Settings"
   },
   "common": {
     "search": "Search",
@@ -925,6 +930,121 @@
         "detail": "Kind",
         "extra": "Priority"
       }
+    }
+  },
+  "replies": {
+    "title": "Negative replies",
+    "subtitle": "Every \"please stop\", \"remove me\" and \"not interested\" reply, shown next to the email that drew it, with a review of the hook, body, CTA and ICP fit.",
+    "lastDays": "Last {days} days",
+    "stat": {
+      "replies": "Replies received",
+      "negative": "Negative replies",
+      "ofReviewed": "{pct}% of reviewed replies",
+      "removals": "Asked to be removed",
+      "removalsNote": "Remove me / do not contact",
+      "withCopy": "Negative, with sent copy",
+      "withCopyNote": "Can be traced to an email",
+      "pending": "Not reviewed yet"
+    },
+    "reviewNow": "{count, plural, =0 {All reviewed} other {Review now}}",
+    "reviewing": "Reviewing…",
+    "reviewedToast": "Reviewed {reviewed}{failed, plural, =0 {} other {, {failed} failed}}. {remaining} left.",
+    "view": {
+      "negative": "Negative",
+      "all": "All replies",
+      "unreviewed": "Not reviewed"
+    },
+    "categoryName": {
+      "remove_me": "Remove me",
+      "hostile": "Hostile",
+      "not_interested": "Not interested",
+      "wrong_person": "Wrong person",
+      "not_now": "Not now",
+      "positive": "Positive / question",
+      "auto_reply": "Auto-reply",
+      "other": "Other"
+    },
+    "causeName": {
+      "wrong_hook": "Wrong hook",
+      "poor_icp_fit": "Poor ICP fit",
+      "weak_body": "Weak body",
+      "pushy_cta": "Pushy CTA",
+      "too_many_followups": "Too many follow-ups",
+      "list_quality": "List quality",
+      "unclear": "Unclear"
+    },
+    "channelName": {
+      "instantly": "Instantly",
+      "emailbison": "EmailBison",
+      "no_campaign": "No campaign"
+    },
+    "search": "Search replies",
+    "searchPlaceholder": "Search reply text, email, name or company",
+    "campaign": "Campaign",
+    "allCampaigns": "All campaigns",
+    "channel": "Channel",
+    "allChannels": "All channels",
+    "filteredCause": "Showing likely cause: {cause}.",
+    "filteredCampaign": "Campaign: {campaign}.",
+    "clearFilters": "Clear",
+    "empty": {
+      "noData": "No replies have arrived yet.",
+      "noDataHelp": "Replies come from Meerkats: a daily automation sends each Master Inbox reply, with the Instantly or EmailBison email it answered, to this app. Once rows arrive they are reviewed automatically.",
+      "noMatch": "No replies match these filters."
+    },
+    "notReviewed": "Not reviewed",
+    "reviewError": "Review failed",
+    "byPerson": "set by a person",
+    "stepVariant": "Step {step} · {variant}",
+    "noSentCopy": "Sent email not available",
+    "pageOf": "Page {page} of {pages} · {total} replies",
+    "prev": "Previous",
+    "next": "Next",
+    "causes": {
+      "title": "Why they pushed back",
+      "subtitle": "Likely cause of negative replies, last {days} days",
+      "empty": "No negative replies reviewed yet.",
+      "seePatterns": "See copy patterns"
+    },
+    "aboutCategories": "Categories are GrowLexi's own, set by AI and editable here. Master Inbox labels are not used.",
+    "category": "Category",
+    "pickCategory": "Set category",
+    "categorySaved": "Category saved",
+    "reReview": "Review again",
+    "reReviewed": "Reviewed again",
+    "reviewFailed": "The review failed, see the error on the page",
+    "detail": {
+      "back": "All negative replies",
+      "received": "Received {when}",
+      "likelyCause": "Likely cause",
+      "hook": "Hook",
+      "body": "Body",
+      "cta": "CTA",
+      "icpFit": "ICP fit",
+      "noNote": "No note",
+      "reviewError": "Last review failed: {error}",
+      "reviewedBy": "Reviewed by {model} · confidence {confidence}%",
+      "theirReply": "Their reply",
+      "whatWeSent": "The email they replied to",
+      "threadFollowUp": "(follow-up in the same thread)",
+      "noSentCopy": "The sent email isn't available for this reply. EmailBison only keeps the last few days of sent emails, and some replies came from senders outside any campaign.",
+      "spintaxNote": "Instantly copy is the campaign template: its RANDOM options and variables are filled in per email, so the exact wording this person saw may differ."
+    },
+    "patterns": {
+      "title": "Copy patterns",
+      "subtitle": "Which campaign, step and variant draws the most negative replies, and the most common reason. Only replies matched to a sent email are counted.",
+      "col": {
+        "campaign": "Campaign",
+        "stepVariant": "Step · variant",
+        "replies": "Replies",
+        "negative": "Negative",
+        "removals": "Remove me",
+        "topCause": "Usual cause",
+        "subject": "Subject"
+      },
+      "empty": "No negative replies matched to sent copy in this period.",
+      "noCampaign": "(no campaign)",
+      "note": "Negative share is out of replies to that step and variant, not out of emails sent."
     }
   }
 }

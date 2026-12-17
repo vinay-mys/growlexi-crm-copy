@@ -435,3 +435,51 @@ export const ExternalDealsPush = z.object({
     .min(1)
     .max(200),
 });
+
+// ── reply reviews (negative replies + the copy that caused them) ────────────
+const replyCategory = z.enum(["remove_me", "hostile", "not_interested", "wrong_person", "not_now", "positive", "auto_reply", "other"]);
+const optLong = (max: number) => z.string().max(max).nullable().optional();
+
+/** Meerkats flow → CRM: rows of fct_reply_sent_copy (one per prospect reply). */
+export const ReplyReviewsPush = z.object({
+  replies: z
+    .array(
+      z.object({
+        messageId: z.string().trim().min(1).max(300),
+        receivedAt: z.coerce.date(),
+        contactEmail: email,
+        contactName: optLong(300),
+        jobTitle: optLong(300),
+        companyName: optLong(300),
+        channel: optLong(40),
+        campaignName: optLong(300),
+        sentStep: z.coerce.number().int().min(0).max(50).nullable().optional(),
+        sentVariant: optLong(20),
+        sentSubject: optLong(2000),
+        sentBody: optLong(20000),
+        replySubject: optLong(2000),
+        replyBody: z.string().min(1).max(20000),
+      }),
+    )
+    .min(1)
+    .max(500),
+});
+
+export const ReplyReviewListQuery = z.object({
+  view: z.enum(["negative", "all", "unreviewed"]).default("negative"),
+  category: replyCategory.optional().or(z.literal("").transform(() => undefined)),
+  cause: z.string().trim().max(40).optional().or(z.literal("").transform(() => undefined)),
+  campaign: z.string().trim().max(300).optional().or(z.literal("").transform(() => undefined)),
+  channel: z.string().trim().max(40).optional().or(z.literal("").transform(() => undefined)),
+  days: z.coerce.number().int().min(1).max(365).default(30),
+  q: z.string().trim().max(200).optional().or(z.literal("").transform(() => undefined)),
+  page: z.coerce.number().int().min(1).default(1),
+});
+
+export const ReplyCategoryUpdate = z.object({ category: replyCategory });
+
+export const ReplyReviewRun = z.object({
+  /** review these replies again (else the next unreviewed batch) */
+  ids: z.array(z.string().uuid()).max(50).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});

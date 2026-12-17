@@ -28,4 +28,26 @@ export async function register(): Promise<void> {
   setTimeout(pull, 60_000).unref?.();
   setInterval(pull, 6 * 60 * 60 * 1000).unref?.();
   console.log("[meerkats-pull] scheduled (1 min after start, then every 6h)");
+
+  // Reply reviews: every 2 min, categorise and review up to 20 pushed replies
+  // nobody has reviewed yet (needs the Anthropic key; one batch at a time).
+  const { replyReviewService } = await import("@/server/services/reply-review.service");
+  const { anthropicApiKey } = await import("@/server/services/event-definitions.service");
+  let reviewing = false;
+  const reviewTick = async () => {
+    if (reviewing) return;
+    reviewing = true;
+    try {
+      if (!(await anthropicApiKey()).key) return;
+      if ((await replyReviewService.unreviewedCount()) === 0) return;
+      const r = await replyReviewService.review({ limit: 20 });
+      console.log(`[reply-review] reviewed ${r.reviewed}, failed ${r.failed}, ${r.remaining} left`);
+    } catch (e) {
+      console.warn("[reply-review] failed:", e instanceof Error ? e.message : e);
+    } finally {
+      reviewing = false;
+    }
+  };
+  setInterval(() => void reviewTick(), 2 * 60 * 1000).unref?.();
+  console.log("[reply-review] background reviewer started (2 min)");
 }
