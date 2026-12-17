@@ -34,6 +34,8 @@ export default async function RepliesPage({ searchParams }: { searchParams: Prom
   const pending = summary.replies - summary.reviewed;
   const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
   const maxCause = Math.max(1, ...summary.byCause.map((c) => c.n));
+  const icpCount = new Map(summary.byIcp.map((c) => [c.key, c.n]));
+  const icpTotal = summary.byIcp.reduce((a, c) => a + c.n, 0);
   const pages = Math.max(1, Math.ceil(list.total / list.pageSize));
 
   return (
@@ -93,11 +95,13 @@ export default async function RepliesPage({ searchParams }: { searchParams: Prom
 
           <ReplyFilters campaigns={options.campaigns} channels={options.channels} />
 
-          {(q.cause || q.campaign) && (
+          {(q.cause || q.campaign || q.icp || q.area) && (
             <p className="text-body-sm text-ink-muted">
+              {q.icp && t("filteredIcp", { fit: t(`icpName.${q.icp}`) })}{" "}
+              {q.area && t("filteredArea", { area: t(`areaName.${q.area}`) })}{" "}
               {q.cause && t("filteredCause", { cause: t(`causeName.${q.cause}`) })}{" "}
               {q.campaign && t("filteredCampaign", { campaign: q.campaign })}{" "}
-              <Link className="text-link underline underline-offset-2" href={href({ cause: undefined, campaign: undefined })}>
+              <Link className="text-link underline underline-offset-2" href={href({ cause: undefined, campaign: undefined, icp: undefined, area: undefined })}>
                 {t("clearFilters")}
               </Link>
             </p>
@@ -123,6 +127,7 @@ export default async function RepliesPage({ searchParams }: { searchParams: Prom
                     ) : (
                       <Pill value="other" label={r.reviewError ? t("reviewError") : t("notReviewed")} />
                     )}
+                    {r.icpFit && <Pill value={`fit_${r.icpFit}`} label={t(`icpName.${r.icpFit}`)} />}
                     {r.categorySource === "human" && <span className="text-caption text-ink-muted">{t("byPerson")}</span>}
                   </div>
                   <p className="truncate text-label text-ink">{r.contactName || r.contactEmail}</p>
@@ -136,8 +141,20 @@ export default async function RepliesPage({ searchParams }: { searchParams: Prom
                 <div className="min-w-0 space-y-2">
                   <p className="line-clamp-2 text-body-sm text-ink">“{r.replyBody.replace(/\s+/g, " ").slice(0, 320)}”</p>
                   {r.review?.summary && <p className="line-clamp-2 text-body-sm text-ink-body">{r.review.summary}</p>}
+                  {r.statedReason && (
+                    <p className="line-clamp-1 text-caption text-ink-muted">
+                      {t("rca.stated")}: <span className="text-ink">{r.statedReason}</span>
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
-                    {r.likelyCause && <span className="rounded-full bg-lime-tint px-2 py-0.5 text-lime-ink">{t(`causeName.${r.likelyCause}`)}</span>}
+                    {r.likelyCause && (
+                      <span className="rounded-full bg-lime-tint px-2 py-0.5 text-lime-ink" title={t("rca.inferred")}>
+                        {t(`causeName.${r.likelyCause}`)}
+                      </span>
+                    )}
+                    {r.recommendationArea && r.recommendationArea !== "none" && (
+                      <span className="rounded-full border border-line px-2 py-0.5">{t("fixArea", { area: t(`areaName.${r.recommendationArea}`) })}</span>
+                    )}
                     {r.campaignName && <span className="truncate">{r.campaignName}</span>}
                     {r.sentStep != null && <span>{t("stepVariant", { step: r.sentStep, variant: r.sentVariant ?? "–" })}</span>}
                     {!r.sentBody && <span className="text-warning">{t("noSentCopy")}</span>}
@@ -168,6 +185,45 @@ export default async function RepliesPage({ searchParams }: { searchParams: Prom
 
         {/* why: likely causes */}
         <aside className="space-y-4">
+          <Card className="space-y-4 p-5">
+            <div>
+              <h2 className="text-label text-ink">{t("icp.title")}</h2>
+              <p className="text-caption text-ink-muted">{t("icp.subtitle")}</p>
+            </div>
+            {icpTotal === 0 ? (
+              <p className="text-body-sm text-ink-muted">{t("causes.empty")}</p>
+            ) : (
+              <ul className="space-y-2">
+                {(["poor", "good", "uncertain"] as const).map((f) => (
+                  <li key={f}>
+                    <Link href={href({ icp: f, view: "negative" })} className="group flex items-center justify-between gap-2 text-body-sm">
+                      <span className={cn("group-hover:underline", q.icp === f && "font-semibold")}>
+                        <Pill value={`fit_${f}`} label={t(`icpName.${f}`)} />
+                      </span>
+                      <span className="tabular-nums text-ink-muted">
+                        {icpCount.get(f) ?? 0} · {pct(icpCount.get(f) ?? 0, icpTotal)}%
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {summary.byArea.length > 0 && (
+              <div className="space-y-2 border-t border-line pt-3">
+                <p className="text-caption font-medium text-ink-muted">{t("icp.whatToChange")}</p>
+                <ul className="space-y-1">
+                  {summary.byArea.map((a) => (
+                    <li key={a.key}>
+                      <Link href={href({ area: a.key ?? undefined, view: "negative" })} className="flex justify-between text-body-sm hover:underline">
+                        <span className={cn(q.area === a.key && "font-semibold")}>{t(`areaName.${a.key}`)}</span>
+                        <span className="tabular-nums text-ink-muted">{a.n}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
           <Card className="space-y-4 p-5">
             <div>
               <h2 className="text-label text-ink">{t("causes.title")}</h2>

@@ -39,6 +39,10 @@ const TONE: Record<string, string> = {
   positive: "bg-success-tint text-success",
   auto_reply: "bg-surface-sunken text-ink-muted",
   other: "bg-surface-sunken text-ink",
+  // ICP fit of a negative reply
+  fit_good: "bg-success-tint text-success",
+  fit_poor: "bg-danger-tint text-danger",
+  fit_uncertain: "bg-warning-tint text-warning",
 };
 
 export function Pill({ value, label, className }: { value: string; label: string; className?: string }) {

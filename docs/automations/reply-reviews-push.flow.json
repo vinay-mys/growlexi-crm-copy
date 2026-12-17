@@ -6,7 +6,7 @@
       "type": "query",
       "tool": "query_marts",
       "table": "fct_reply_sent_copy",
-      "select": ["message_id", "received_at", "contact_email", "from_name", "job_title", "company_name", "channel", "campaign_name", "sent_step_number", "sent_variant", "sent_subject", "sent_body", "reply_subject", "reply_body"],
+      "select": ["message_id", "received_at", "contact_email", "from_name", "job_title", "company_name", "location", "channel", "campaign_name", "sent_step_number", "sent_variant", "sent_subject", "sent_body", "reply_subject", "reply_body"],
       "where": "received_date >= current_date - 2",
       "order_by": ["received_at"],
       "limit": 500,

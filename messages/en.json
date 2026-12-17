@@ -934,7 +934,7 @@
   },
   "replies": {
     "title": "Negative replies",
-    "subtitle": "Every \"please stop\", \"remove me\" and \"not interested\" reply, shown next to the email that drew it, with a review of the hook, body, CTA and ICP fit.",
+    "subtitle": "Every \"please stop\", \"remove me\" and \"not interested\" reply, with a root-cause record: was the right person contacted (ICP fit), what they said, what the AI thinks caused it, and what to change.",
     "lastDays": "Last {days} days",
     "stat": {
       "replies": "Replies received",
@@ -965,12 +965,17 @@
       "other": "Other"
     },
     "causeName": {
-      "wrong_hook": "Wrong hook",
-      "poor_icp_fit": "Poor ICP fit",
+      "wrong_title": "Wrong title or role",
+      "wrong_company": "Wrong company (size or industry)",
+      "wrong_market": "Wrong market",
+      "bad_data": "Bad contact data",
+      "weak_hook": "Weak hook",
       "weak_body": "Weak body",
-      "pushy_cta": "Pushy CTA",
+      "weak_cta": "Weak CTA",
       "too_many_followups": "Too many follow-ups",
-      "list_quality": "List quality",
+      "timing": "Bad timing",
+      "has_solution": "Already has a solution",
+      "no_copy_issue": "No obvious copy issue",
       "unclear": "Unclear"
     },
     "channelName": {
@@ -984,7 +989,7 @@
     "allCampaigns": "All campaigns",
     "channel": "Channel",
     "allChannels": "All channels",
-    "filteredCause": "Showing likely cause: {cause}.",
+    "filteredCause": "Showing inferred cause: {cause}.",
     "filteredCampaign": "Campaign: {campaign}.",
     "clearFilters": "Clear",
     "empty": {
@@ -1002,7 +1007,7 @@
     "next": "Next",
     "causes": {
       "title": "Why they pushed back",
-      "subtitle": "Likely cause of negative replies, last {days} days",
+      "subtitle": "AI-inferred root cause of negative replies, last {days} days",
       "empty": "No negative replies reviewed yet.",
       "seePatterns": "See copy patterns"
     },
@@ -1039,12 +1044,57 @@
         "replies": "Replies",
         "negative": "Negative",
         "removals": "Remove me",
-        "topCause": "Usual cause",
-        "subject": "Subject"
+        "topCause": "Usual cause (inferred)",
+        "subject": "Subject",
+        "poorFit": "Poor fit"
       },
       "empty": "No negative replies matched to sent copy in this period.",
       "noCampaign": "(no campaign)",
       "note": "Negative share is out of replies to that step and variant, not out of emails sent."
+    },
+    "icpName": {
+      "good": "Good ICP fit",
+      "poor": "Poor ICP fit",
+      "uncertain": "ICP fit uncertain"
+    },
+    "areaName": {
+      "targeting": "Targeting",
+      "hook": "Hook",
+      "body": "Body",
+      "cta": "CTA",
+      "sequence": "Sequence",
+      "none": "No change needed"
+    },
+    "fixArea": "Fix: {area}",
+    "filteredIcp": "Showing: {fit}.",
+    "filteredArea": "Recommendation: {area}.",
+    "icp": {
+      "title": "Right person?",
+      "subtitle": "ICP fit of negative replies, against the Capturely ICP canvas",
+      "whatToChange": "What to change"
+    },
+    "rca": {
+      "heading": "Root-cause analysis",
+      "step1": "1 · Was the right person contacted?",
+      "step2": "2 · Was the right message sent?",
+      "title": "Job title",
+      "company": "Company",
+      "industry": "Industry",
+      "employees": "Employees",
+      "location": "Location",
+      "segment": "Campaign segment",
+      "unknown": "Not in the data",
+      "stated": "What they said",
+      "noStated": "No reason given",
+      "inferred": "AI hypothesis (not stated)",
+      "evidence": "Evidence",
+      "score1": "Weak",
+      "score2": "Acceptable",
+      "score3": "Strong",
+      "tryInstead": "Try:",
+      "copySkippedPoor": "Copy not analysed: the prospect is a poor ICP fit, so this is a targeting issue.",
+      "copySkippedNoEmail": "Copy not analysed: the sent email is not available for this reply.",
+      "recommendation": "Recommendation"
     }
   }
 }

@@ -60,6 +60,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
               <TableHead className="text-right">{t("patterns.col.replies")}</TableHead>
               <TableHead className="text-right">{t("patterns.col.negative")}</TableHead>
               <TableHead className="text-right">{t("patterns.col.removals")}</TableHead>
+              <TableHead className="text-right">{t("patterns.col.poorFit")}</TableHead>
               <TableHead>{t("patterns.col.topCause")}</TableHead>
               <TableHead>{t("patterns.col.subject")}</TableHead>
             </TableRow>
@@ -67,7 +68,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
           <TableBody>
             {rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-ink-muted">
+                <TableCell colSpan={8} className="py-10 text-center text-ink-muted">
                   {t("patterns.empty")}
                 </TableCell>
               </TableRow>
@@ -90,6 +91,7 @@ export default async function PatternsPage({ searchParams }: { searchParams: Pro
                   <span className="text-caption text-ink-muted">({Math.round((r.negative / Math.max(1, r.replies)) * 100)}%)</span>
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{format.number(r.remove_me)}</TableCell>
+                <TableCell className="text-right tabular-nums">{format.number(r.poor_fit)}</TableCell>
                 <TableCell>{r.top_cause ? t(`causeName.${r.top_cause}`) : "—"}</TableCell>
                 <TableCell className="max-w-80 truncate text-ink-muted" title={r.sample_subject ?? ""}>
                   {r.sample_subject ?? t("detail.threadFollowUp")}
